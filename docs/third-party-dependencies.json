@@ -1,8 +1,8 @@
 {
   "description": "Declared licenses and notices from all locked Cargo dependencies (including build/dev and non-host targets) and production npm dependencies. Not a legal compatibility certification.",
   "lockfiles": {
-    "Cargo.lock": "dc85b402b4e2f482ab29a9853d573c48c6655ceb81035d87a5b74288b0b8d973",
-    "app/package-lock.json": "a6ba31026b7df090ba07e4c55d5c22fab0317967fd51ecfea2b0bcd577997163"
+    "Cargo.lock": "d8373e734de829e8acf308aba23713de122935cada108c8ce07781260ba843a3",
+    "app/package-lock.json": "bb10a2543e0c031feffbd1b4d25a415e29815a367df12b74285f941d846907da"
   },
   "dependencies": [
     {
