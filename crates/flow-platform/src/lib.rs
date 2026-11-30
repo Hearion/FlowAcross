@@ -119,7 +119,7 @@ pub fn clipboard() -> Result<Box<dyn ClipboardAccess>, PlatformError> {
 }
 
 /// 控制远端期间隐藏并固定本机光标（捕获仍持续上报相对位移）；结束时恢复显示。
-/// `restore_at`（本机系统坐标，逻辑点）：开始时是离开处（Windows 把光标锁在这里，macOS 和 Linux 忽略），
+/// `restore_at`（本机系统坐标，逻辑点）：开始时是离开处（Windows 和 macOS 把光标停在这里，Linux 忽略），
 /// 结束时是光标要放回的位置。Linux 上同时抓住键盘和鼠标，本机程序在此期间收不到输入。
 pub fn set_cursor_captured(captured: bool, restore_at: Option<(f64, f64)>) {
     #[cfg(target_os = "macos")]

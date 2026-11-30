@@ -252,6 +252,10 @@ fn translate(state: &mut TapState, kind: u32, event: CGEventRef) -> [Option<Capt
     unsafe {
         match kind {
             MOUSE_MOVED | LEFT_DRAGGED | RIGHT_DRAGGED | OTHER_DRAGGED => {
+                // 挪过光标后的第一个移动事件带着那段"挪动"，不是手的移动（见 `WARPED`）。
+                if WARPED.swap(false, Ordering::Relaxed) {
+                    return [None, None];
+                }
                 let p = CGEventGetLocation(event);
                 let dx = CGEventGetDoubleValueField(event, FIELD_DELTA_X);
                 let dy = CGEventGetDoubleValueField(event, FIELD_DELTA_Y);
@@ -479,11 +483,34 @@ fn run_tap(
 
 static CURSOR_HIDDEN: Mutex<bool> = Mutex::new(false);
 
+/// 刚用 `CGWarpMouseCursorPosition` 挪过光标：系统会把这段"挪动"算进下一个鼠标移动事件的位移里。
+/// 那个事件不能当成手的移动——光标从离边还差几十点的地方被挪回边上，位移正好朝着屏幕外，
+/// 会被判成"又推出了边缘"，键鼠刚回来就弹回去。捕获回调看到这个标记就丢掉那一个事件。
+static WARPED: AtomicBool = AtomicBool::new(false);
+
+/// 把光标挪到 `(x, y)`，紧接着重新关联鼠标（取消系统默认的 0.25 秒输入冻结）。
+///
+/// # Safety
+/// 只调用 CoreGraphics 的光标接口，没有内存安全上的要求；标成 unsafe 是因为它们是外部函数。
+unsafe fn warp_cursor(x: f64, y: f64) {
+    unsafe {
+        CGWarpMouseCursorPosition(CGPoint { x, y });
+        CGAssociateMouseAndMouseCursorPosition(1);
+    }
+    WARPED.store(true, Ordering::Relaxed);
+}
+
 pub fn set_cursor_captured(captured: bool, restore_at: Option<(f64, f64)>) {
     let mut hidden = CURSOR_HIDDEN.lock().unwrap_or_else(|e| e.into_inner());
     // SAFETY: 以下均为无副作用风险的 CoreGraphics 光标调用；隐藏/显示成对进行（由 hidden 记录）。
     unsafe {
         if captured {
+            // 先把光标停到离开处（屏幕边上）再固定。触发切换的那次移动被拦下了，光标还停在它之前的
+            // 位置，甩得快时离边有几十点：看起来像"还没贴边就切走了"，回来时从那里挪回边上的
+            // 那一段还会被算成一次朝外的位移。
+            if let Some((x, y)) = restore_at {
+                warp_cursor(x, y);
+            }
             CGAssociateMouseAndMouseCursorPosition(0);
             if !*hidden {
                 let key = CFString::from_static_string("SetsCursorInBackground");
@@ -498,11 +525,12 @@ pub fn set_cursor_captured(captured: bool, restore_at: Option<(f64, f64)>) {
                 *hidden = true;
             }
         } else {
-            if let Some((x, y)) = restore_at {
-                CGWarpMouseCursorPosition(CGPoint { x, y });
+            match restore_at {
+                Some((x, y)) => warp_cursor(x, y),
+                None => {
+                    CGAssociateMouseAndMouseCursorPosition(1);
+                }
             }
-            // 移动光标后紧接着重新关联鼠标，可以取消系统默认的 0.25 秒输入冻结。
-            CGAssociateMouseAndMouseCursorPosition(1);
             if *hidden {
                 CGDisplayShowCursor(CGMainDisplayID());
                 *hidden = false;
