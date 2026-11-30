@@ -9,7 +9,7 @@ on:
         description: 要补传的版本标签，如 v0.2.3（必须已经在发布仓库发布）
         required: true
       prerelease:
-        description: 这是测试版（只传版本目录，不改 latest.json 和官网下载用的文件）
+        description: 这是测试版（不改 latest.json 和官网下载用的文件；确实是测试版且比 beta.json 里的新时更新 beta.json）
         type: boolean
         default: false
 

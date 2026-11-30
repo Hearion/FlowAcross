@@ -119,6 +119,8 @@ export interface Settings {
   clipboard_files: boolean;
   sharing_paused: boolean;
   auto_check_updates: boolean;
+  /** 也接收测试版的更新。 */
+  beta_updates: boolean;
   /** 低延迟模式（仅 macOS）：有设备连着时关闭 AWDL。 */
   low_latency: boolean;
   /** 被 PC 键盘控制时（本机是 Mac）Ctrl、Win、Alt 怎么对应。 */

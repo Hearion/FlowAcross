@@ -4,6 +4,8 @@
 //! （国内快），读不到（连不上、出错）再读 GitHub 发布仓库的。安装包从清单里写的地址下载，
 //! OSS 的清单就从 OSS 下载。两边的文件相同，签名都用同一把私钥校验，放在哪里都一样安全。
 //!
+//! 设置里开了「接收测试版」时再读一份测试版的清单（[`BETA_MANIFEST`]），两份里取版本号高的。
+//!
 //! 安装前先关闭引擎（释放远端按键、恢复本机输入、断开连接），再替换程序并重新打开，
 //! 和托盘里「退出流界」走同一条路径，避免安装过程中卡键。
 //!
@@ -29,6 +31,10 @@ const FIRST_CHECK_DELAY: Duration = Duration::from_secs(15);
 const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 /// 下载进度事件的最小间隔。
 const PROGRESS_INTERVAL: Duration = Duration::from_millis(200);
+
+/// 测试版的更新清单（只在 OSS 上；GitHub 的发布仓库没有"最新测试版"的固定地址）。
+/// 发测试版时由 `scripts/mirror-to-oss.mjs` 写入，格式和 `latest.json` 一样。
+const BETA_MANIFEST: &str = "https://dl.bapihou.com/FlowAcross/beta.json";
 
 /// 官网的下载页：认不出安装方式、或自动安装不成时让用户去这里下载。
 const DOWNLOAD_PAGE: &str = "https://flow.bapihou.com";
@@ -251,20 +257,39 @@ fn info_of(u: &Update) -> UpdateInfo {
     }
 }
 
-async fn check(app: &AppHandle) -> Result<Option<UpdateInfo>, String> {
-    // 第一次要启动子进程查安装方式，别占着异步运行时的线程。
-    let kind = tauri::async_runtime::spawn_blocking(install_kind)
-        .await
-        .unwrap_or(InstallKind::Manual);
+/// 这次检查的结果里用测试版的那一个吗？只有它的版本号确实比正式版的高才用：
+/// 测试完发了正式版（`0.2.7` 高于 `0.2.7-beta.2`）之后，开着开关的人收到的是正式版。
+/// 版本号认不出来的测试版不用。
+fn prefer_beta(stable: Option<&str>, beta: Option<&str>) -> bool {
+    let parse = |v: &str| semver::Version::parse(v.trim_start_matches('v')).ok();
+    match (stable.and_then(parse), beta.and_then(parse)) {
+        (Some(s), Some(b)) => b > s,
+        (None, Some(_)) => true,
+        _ => false,
+    }
+}
+
+/// 读一份清单。`endpoint` 为 `None` 时读配置里正式版的（OSS，读不到再读 GitHub）。
+async fn check_manifest(
+    app: &AppHandle,
+    kind: InstallKind,
+    endpoint: Option<&str>,
+) -> Result<Option<Update>, String> {
     let mut builder = app.updater_builder();
     if let Some(target) = update_target(kind, std::env::consts::ARCH) {
         builder = builder.target(target);
     }
+    if let Some(endpoint) = endpoint {
+        let url = tauri::Url::parse(endpoint).map_err(|e| format!("更新地址无效：{e}"))?;
+        builder = builder
+            .endpoints(vec![url])
+            .map_err(|e| format!("更新地址无效：{e}"))?;
+    }
     let updater = builder
         .build()
         .map_err(|e| format!("更新功能初始化失败：{e}"))?;
-    let found = updater.check().await.map_err(|e| {
-        tracing::warn!(error = %e, "检查更新失败");
+    updater.check().await.map_err(|e| {
+        tracing::warn!(error = %e, beta = endpoint.is_some(), "检查更新失败");
         use tauri_plugin_updater::Error;
         match e {
             // 清单读到了，只是里面没有这台电脑能用的安装包（比如这种处理器架构没有发布）：不是网络问题。
@@ -273,7 +298,33 @@ async fn check(app: &AppHandle) -> Result<Option<UpdateInfo>, String> {
             }
             _ => "检查更新失败，请检查网络后重试。".to_string(),
         }
-    })?;
+    })
+}
+
+async fn check(app: &AppHandle) -> Result<Option<UpdateInfo>, String> {
+    // 第一次要启动子进程查安装方式，别占着异步运行时的线程。
+    let kind = tauri::async_runtime::spawn_blocking(install_kind)
+        .await
+        .unwrap_or(InstallKind::Manual);
+    let stable = check_manifest(app, kind, None).await;
+    let found = if app.state::<Engine>().settings().beta_updates {
+        // 测试版的清单读不到（还没发过测试版、OSS 连不上）不算失败，照正式版的结果来。
+        let beta = check_manifest(app, kind, Some(BETA_MANIFEST))
+            .await
+            .ok()
+            .flatten();
+        let stable_version = stable.as_ref().ok().and_then(|u| u.as_ref());
+        if prefer_beta(
+            stable_version.map(|u| u.version.as_str()),
+            beta.as_ref().map(|u| u.version.as_str()),
+        ) {
+            beta
+        } else {
+            stable?
+        }
+    } else {
+        stable?
+    };
     let info = found.as_ref().map(info_of);
     *app.state::<PendingUpdate>()
         .0
@@ -463,6 +514,21 @@ mod tests {
         for k in [InstallKind::Deb, InstallKind::Pacman] {
             assert!(!["linux-x86_64-deb", "linux-x86_64"].contains(&target(k).as_str()));
         }
+    }
+
+    #[test]
+    fn beta_is_offered_only_when_it_is_newer_than_the_stable_release() {
+        // 没有更新的正式版：用测试版。
+        assert!(prefer_beta(None, Some("0.2.7-beta.2")));
+        // 测试版比正式版新。
+        assert!(prefer_beta(Some("0.2.6"), Some("0.2.7-beta.1")));
+        // 测试完发了正式版：用正式版。
+        assert!(!prefer_beta(Some("0.2.7"), Some("0.2.7-beta.2")));
+        assert!(!prefer_beta(Some("0.2.7"), Some("0.2.7")));
+        // 没有测试版，或者它的版本号认不出来。
+        assert!(!prefer_beta(Some("0.2.7"), None));
+        assert!(!prefer_beta(None, None));
+        assert!(!prefer_beta(None, Some("不是版本号")));
     }
 
     #[test]

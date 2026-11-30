@@ -4,10 +4,11 @@
 // OSS 里的布局（都在 OSS_PREFIX 目录下，如 FlowAcross/；DOWNLOAD_BASE_URL 指向存储桶绑定的域名）：
 //   <目录>/releases/v0.2.3/<原文件名>     每个版本一份，内容不再改动，可以长期缓存
 //   <目录>/latest.json                    应用内更新读的清单（只有正式版才更新），里面的下载地址指向上面的版本目录
+//   <目录>/beta.json                      开了「接收测试版」的流界额外读的清单（只有测试版才更新，而且只换成更新的版本）
 //   <目录>/latest/FlowAcross_<平台>.<扩展名>  最新正式版的安装包，文件名不带版本号，给官网的下载按钮用；
 //                                  下载时浏览器保存的文件名仍带版本号（Content-Disposition）
 //
-// 顺序：先传版本目录，再传 latest/，最后才换 latest.json。中途失败时已安装的流界看到的仍是旧清单，
+// 顺序：先传版本目录，再传 latest/，最后才换 latest.json（测试版是 beta.json）。中途失败时已安装的流界看到的仍是旧清单，
 // 不会拿到指向还没传完的文件的地址。
 //
 // 用法（在 GitHub Actions 里运行，见 .github/workflows/release.yml 和 mirror-oss.yml）：
@@ -18,7 +19,8 @@
 //   GITHUB_TOKEN            读发布仓库（草稿发布需要有写权限的令牌）
 //   RELEASE_REPO            发布仓库，如 Hearion/FlowAcross-releases
 //   RELEASE_ID 或 TAG       哪一次发布：草稿用 RELEASE_ID；已发布的可以用 TAG（如 v0.2.3）
-//   PRERELEASE              "true" 时只传版本目录，不动 latest.json 和 latest/
+//   PRERELEASE              "true" 时不动 latest.json 和 latest/；这次发布在发布仓库里确实标着测试版、
+//                           版本号又比 OSS 上 beta.json 里的新时，更新 beta.json，否则只传版本目录
 //   OSS_REGION              存储桶地域，如 oss-cn-hangzhou
 //   OSS_BUCKET              存储桶名称
 //   OSS_ACCESS_KEY_ID / OSS_ACCESS_KEY_SECRET  只能写这个存储桶的 RAM 子账号
@@ -72,6 +74,50 @@ export function rewriteManifest(manifest, base, tag, names) {
     entry.url = `${base}/releases/${tag}/${encodeURIComponent(file)}`;
   }
   return out;
+}
+
+/** 按语义化版本比较，返回负数、0、正数。只认 `1.2.3` 和 `1.2.3-beta.1` 这样的写法，认不出来时抛错。 */
+export function compareVersions(a, b) {
+  const parse = (v) => {
+    const m = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/.exec(v);
+    if (!m) throw new Error(`「${v}」不是有效的版本号`);
+    return { nums: m.slice(1, 4).map(Number), pre: m[4]?.split(".") ?? null };
+  };
+  const x = parse(a);
+  const y = parse(b);
+  for (let i = 0; i < 3; i++) {
+    if (x.nums[i] !== y.nums[i]) return x.nums[i] - y.nums[i];
+  }
+  // 带后缀的（测试版）低于不带的。
+  if (!x.pre || !y.pre) return (x.pre ? 0 : 1) - (y.pre ? 0 : 1);
+  for (let i = 0; i < Math.max(x.pre.length, y.pre.length); i++) {
+    const p = x.pre[i];
+    const q = y.pre[i];
+    if (p === undefined || q === undefined) return p === undefined ? -1 : 1;
+    if (p === q) continue;
+    const pn = /^\d+$/.test(p);
+    const qn = /^\d+$/.test(q);
+    // 数字段按数值比，数字段低于字母段。
+    if (pn && qn) return Number(p) - Number(q);
+    if (pn !== qn) return pn ? -1 : 1;
+    return p < q ? -1 : 1;
+  }
+  return 0;
+}
+
+/**
+ * 要不要把 beta.json 换成这个版本。`online`：OSS 上现有的 beta.json 的版本，没有时为 null。
+ * 只往新的换：补传旧的测试版不会让开着「接收测试版」的流界看到的版本倒退。
+ */
+export function shouldReplaceBeta(version, online) {
+  if (!version.includes("-")) return false;
+  if (!online) return true;
+  try {
+    return compareVersions(version, online) >= 0;
+  } catch {
+    // 现有的清单版本号认不出来：换掉它。
+    return true;
+  }
 }
 
 const CONTENT_TYPES = {
@@ -164,7 +210,21 @@ async function mirror({ token, release, tag, version, prerelease, baseUrl, prefi
 
   let manifest = null;
   const manifestFile = files.find((f) => f.name === "latest.json");
-  if (!prerelease) {
+  // 测试版的清单：只有发布仓库里确实标着测试版的才写（补传旧的正式版时也会勾「这是测试版」，那种不算），
+  // 而且只换成更新的版本。
+  let beta = false;
+  if (prerelease && release.prerelease && manifestFile) {
+    let online = null;
+    try {
+      const res = await fetch(`${baseUrl}/beta.json`, { headers: { "cache-control": "no-cache" } });
+      if (res.ok) online = (await res.json()).version ?? null;
+    } catch {
+      // 读不到就当还没有。
+    }
+    beta = shouldReplaceBeta(version, online);
+    console.log(beta ? `beta.json：${online ?? "还没有"} → ${version}` : `beta.json 已经是 ${online}，不换成 ${version}`);
+  }
+  if (!prerelease || beta) {
     if (!manifestFile) fail("这次发布里没有 latest.json，无法更新应用内更新的清单。");
     manifest = rewriteManifest(JSON.parse(fs.readFileSync(manifestFile.file, "utf8")), baseUrl, tag, names);
     if (manifest.version !== version) fail(`latest.json 的版本 ${manifest.version} 和标签 ${tag} 不一致。`);
@@ -202,11 +262,20 @@ async function mirror({ token, release, tag, version, prerelease, baseUrl, prefi
       headers: { "Cache-Control": "no-cache", "Content-Type": contentType("latest.json") },
     });
   }
+  if (beta) {
+    const out = path.join(dir, "beta.oss.json");
+    fs.writeFileSync(out, JSON.stringify(manifest, null, 2) + "\n");
+    plan.push({
+      key: `${prefix}/beta.json`,
+      file: out,
+      headers: { "Cache-Control": "no-cache", "Content-Type": contentType("beta.json") },
+    });
+  }
 
   if (dryRun) {
     console.log("\n--dry-run：不上传，计划如下：");
     for (const p of plan) console.log(`  ${p.key}  ${JSON.stringify(p.headers)}`);
-    if (manifest) console.log("\n改写后的 latest.json：\n" + JSON.stringify(manifest, null, 2));
+    if (manifest) console.log(`\n改写后的 ${beta ? "beta.json" : "latest.json"}：\n` + JSON.stringify(manifest, null, 2));
     return;
   }
 
@@ -248,12 +317,16 @@ async function mirror({ token, release, tag, version, prerelease, baseUrl, prefi
   }
 
   // 从外网按用户的方式取一遍，确认域名、证书和公共读都配好了。
-  const check = prerelease ? `${baseUrl}/releases/${tag}/${encodeURIComponent(files[0].name)}` : `${baseUrl}/latest.json`;
-  const res = await fetch(check, { method: prerelease ? "HEAD" : "GET", headers: { "cache-control": "no-cache" } });
+  const check = beta
+    ? `${baseUrl}/beta.json`
+    : prerelease
+      ? `${baseUrl}/releases/${tag}/${encodeURIComponent(files[0].name)}`
+      : `${baseUrl}/latest.json`;
+  const res = await fetch(check, { method: manifest ? "GET" : "HEAD", headers: { "cache-control": "no-cache" } });
   if (!res.ok) {
     fail(`文件已经传到 OSS，但 ${check} 返回 ${res.status}。检查存储桶是否为公共读、域名是否已绑定并配好 HTTPS 证书。`);
   }
-  if (!prerelease) {
+  if (manifest) {
     const online = await res.json();
     if (online.version !== version) {
       fail(`${check} 上的版本是 ${online.version}，不是 ${version}。如果域名前面有 CDN，刷新它的缓存。`);

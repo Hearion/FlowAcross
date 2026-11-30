@@ -185,6 +185,24 @@ export function SettingsPage({ state, updater, section, onSection, onClose, onEr
                   onChange={(v) => update({ auto_check_updates: v })}
                 />
               </div>
+              <div className="setting inline">
+                <div className="setting-text">
+                  <span>接收测试版</span>
+                  <small>测试版更早拿到新功能和修复，但可能不稳定；关掉后只收到正式版</small>
+                </div>
+                <Toggle
+                  label="接收测试版"
+                  checked={state.settings.beta_updates}
+                  onChange={(v) =>
+                    // 改完马上按新的设置查一次：打开后立刻能看到测试版，关掉后不再留着测试版的提示。
+                    update({ beta_updates: v })
+                      .then(() => {
+                        if (!["checking", "downloading", "installing"].includes(updater.phase)) updater.check();
+                      })
+                      .catch((e) => onError(String(e)))
+                  }
+                />
+              </div>
             </Panel>
             <p className="settings-note">
               更新时流界会先断开与其他电脑的键鼠共享，安装完成后自动重新打开并重新连接。两台电脑请尽量保持相同版本。

@@ -58,6 +58,8 @@ pub struct Settings {
     pub sharing_paused: bool,
     /// 启动时和之后每隔几小时检查一次新版本（只提示，不自动安装）。
     pub auto_check_updates: bool,
+    /// 也接收测试版：检查更新时除了正式版的清单再读一份测试版的，取版本号高的那个。
+    pub beta_updates: bool,
     /// 低延迟模式（仅 macOS）：有设备连着时关闭 AWDL，消除 Wi‑Fi 周期性停顿。
     pub low_latency: bool,
     /// 被 PC 键盘控制时（本机是 Mac）Ctrl、Win、Alt 对应哪个键。按键由被控制的一方换算，
@@ -117,6 +119,7 @@ impl Default for Settings {
             clipboard_files: true,
             sharing_paused: false,
             auto_check_updates: true,
+            beta_updates: false,
             low_latency: false,
             win_keys: WinKeysPreset::Windows,
             win_keys_custom: WinToMacKeys::WINDOWS,
@@ -308,6 +311,8 @@ mod tests {
         fs::write(dir.join(FILE), br#"{"onboarded":true}"#).unwrap();
         let old = Config::load(&dir).unwrap();
         assert!(old.onboarded && old.settings.clipboard && old.settings.auto_check_updates);
+        // 接收测试版是后加的：旧配置里没有，默认关着。
+        assert!(!old.settings.beta_updates);
         // 自动锁定是后加的：旧配置里没有，默认关着。
         assert!(!old.settings.auto_lock_fullscreen && old.settings.auto_lock_apps.is_empty());
         assert!(!old.settings.menu_bar_latency);

@@ -77,6 +77,7 @@ Windows Authenticode 尚未接入，新版本可能出现 SmartScreen 提示；W
 | `FlowAcross/releases/v0.2.3/` | 这个版本的全部文件，原文件名 | 一年（内容不再改动） |
 | `FlowAcross/latest/FlowAcross_x64-setup.exe` 等 | 最新正式版的安装包，文件名不带版本号，给官网下载按钮用 | 不缓存 |
 | `FlowAcross/latest.json` | 应用内更新的清单，下载地址指向 `FlowAcross/releases/<版本>/` | 不缓存 |
+| `FlowAcross/beta.json` | 测试版的更新清单，格式同上；只有开了「接收测试版」的流界会读 | 不缓存 |
 
 对外的地址是「下载域名 + 上面的路径」，例如 `https://下载域名/FlowAcross/latest.json`。
 
@@ -139,7 +140,8 @@ git push origin main v0.2.2-beta.1
 
 和正式版的区别：
 
-- 在发布仓库里标成 **Pre-release**，不会成为 latest。`releases/latest/download/latest.json` 仍指向上一个正式版，**已安装的流界收不到更新提示**，测试的人要到发布页手动下载安装。
+- 在发布仓库里标成 **Pre-release**，不会成为 latest。`latest.json`（OSS 和 `releases/latest/download/` 的）仍指向上一个正式版，**默认收不到更新提示**。
+- 发布时把这个测试版的清单写到 OSS 的 `FlowAcross/beta.json`（`scripts/mirror-to-oss.mjs`；只换成更新的版本，补传旧的测试版不会让它倒退）。在 设置 › 软件更新 里打开「接收测试版」（`Settings::beta_updates`，默认关，0.2.7-beta.2 起有）的流界检查更新时两份清单都读，取版本号高的，和正式版一样在应用内下载安装。所以开着开关的人在正式版发布后收到的是正式版。测试版的清单只放在 OSS 上（GitHub 没有"最新测试版"的固定地址），OSS 读不到时只按正式版的来。更早的版本没有这个开关，要到发布页手动下载安装一次。
 - 用快一些的构建配置（轻量 LTO、16 个代码生成单元），出包更快，安装包比正式版的配置大 1 MB 左右；正式版仍按 `Cargo.toml` 里的配置（全量 LTO）。这两个设置是打包任务里按标签写入的环境变量，不要改成"正式版时留空"：值为空的话 Cargo 不会忽略，会直接报错。
 - 装了测试版的 Windows / macOS，之后发布同号或更高的正式版（如 0.2.2）时会正常收到更新提示（`0.2.2-beta.1` 低于 `0.2.2`）。
 - 测试完直接发正式版即可（把版本号改成不带后缀的），不需要撤回测试版；想清理就在发布仓库把它删掉。
@@ -150,7 +152,8 @@ git push origin main v0.2.2-beta.1
 - **「latest.json 缺少 …」**：两个打包任务同时写 `latest.json` 时偶尔会互相覆盖。在 Actions 页面点 **Re-run all jobs**，会复用同一个草稿。
 - **「已经发布过 vX」**：同一个版本号不能发两次，改用新的版本号。
 - **「复制到阿里云 OSS」失败**：草稿不会发布。按日志里的提示改好 OSS 配置后，在 Actions 页面重新运行失败的任务（会复用同一个草稿）。常见原因：`AccessDenied`（子账号没有这个存储桶的写权限、AccessKey 填错）、`NoSuchBucket`（存储桶名称或地域填错）、「返回 403 / 404」（存储桶不是公共读，或域名没绑定、证书没配）。
-- **测试版**也会复制到 OSS 的 `releases/<标签>/`，但不改 `latest.json` 和 `latest/`。
+- **测试版**也会复制到 OSS 的 `releases/<标签>/`，不改 `latest.json` 和 `latest/`，只更新 `beta.json`。
+- **想撤回一个有问题的测试版**：和正式版一样没有自动回滚，尽快发下一个测试版；或者在 OSS 控制台删掉 `FlowAcross/beta.json`（开着「接收测试版」的流界读不到它就只按正式版的来）。
 - **「草稿里的 Linux 安装包不全」**（出现在「把 Linux 安装包写进更新清单」这一步）：缺某个安装包或它的 `.sig` 签名文件。看「打包 Linux」里「给 Linux 安装包签名」的日志，修好后重新运行失败的任务。
 - **「草稿里缺少 Linux 安装包」**：要等 Linux 包也打完才发布。看「打包 Linux」的日志，修好后重新运行失败的任务。
 - **只想要一个 Windows 测试包**：Actions 页面手动运行「Windows 测试包」，安装包在运行结果的附件里，不会触发自动更新。
