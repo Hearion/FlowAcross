@@ -1,16 +1,21 @@
-import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import type { DeviceView, Display, Layout } from "./types";
-import { CursorIcon, OsIcon, hueOf, resolution, statusText } from "./ui";
+import { CursorIcon, LayoutIcon, OsIcon, Tip, motion, resolution, statusText } from "./ui";
 
 interface Props {
   layout: Layout;
   devices: DeviceView[];
-  selected: string | null;
-  onSelect: (device: string | null) => void;
+  selected: string;
+  onSelect: (device: string) => void;
   /** 拖动结束。位移与吸附距离的单位都是布局空间逻辑点。 */
   onDrop: (device: string, dx: number, dy: number, snap: number) => void;
   /** 底部预留的像素高度（给空状态提示等浮层留位置，屏幕不会被盖住）。 */
   reserveBottom?: number;
+  /** 跨边映射的名字（显示在右上角的按钮上）和切换它的操作；点接缝也是切换。 */
+  mappingLabel: string;
+  onToggleMapping: () => void;
+  /** 浮在画布上的内容（只有本机时的引导）。 */
+  children?: ReactNode;
 }
 
 interface Drag {
@@ -20,6 +25,11 @@ interface Drag {
   startY: number;
   dx: number;
   dy: number;
+  /**
+   * 已经松手、在等引擎把新布局推回来：这期间屏幕停在松手的位置，新布局到了再滑到吸附后的位置。
+   * 记下松手时的布局，布局一变就不再按住。
+   */
+  released?: Layout;
 }
 
 /** 两台不同设备的屏幕相贴的一段边：鼠标可以从这里跨过去。布局空间坐标。 */
@@ -31,13 +41,13 @@ interface Link {
   length: number;
 }
 
-const PADDING = 40;
-/** 屏幕之间留出的缝（像素，每边一半），发光的接缝就画在缝里。 */
-const GAP = 16;
-/** 接缝的粗细（像素），与 styles.css 的 .link 一致。 */
-const SEAM = 6;
+const PADDING = 30;
+/** 屏幕之间留出的缝（像素，每边一半），接缝就画在缝里。 */
+const GAP = 14;
+/** 接缝可点范围的粗细（像素），与 styles.css 的 .fa-seam-v / .fa-seam-h 一致。 */
+const SEAM = 18;
 const SNAP_PX = 16;
-const MAX_SCALE = 0.24;
+const MAX_SCALE = 0.22;
 /** 与 flow-core 的 ADJACENCY_TOLERANCE 保持一致。 */
 const TOUCH = 1;
 
@@ -92,7 +102,7 @@ function leadDisplays(displays: Display[]): Set<Display> {
   return new Set(best.values());
 }
 
-export function LayoutMap({ layout, devices, selected, onSelect, onDrop, reserveBottom = 0 }: Props) {
+export function LayoutMap({ layout, devices, selected, onSelect, onDrop, reserveBottom = 0, mappingLabel, onToggleMapping, children }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 800, h: 500 });
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -110,138 +120,228 @@ export function LayoutMap({ layout, devices, selected, onSelect, onDrop, reserve
     if (layout.displays.length === 0) return { s: 1, ox: 0, oy: 0 };
     const b = bounds(layout.displays);
     const h = size.h - reserveBottom;
-    const s = Math.min((size.w - PADDING * 2) / b.w, (h - PADDING * 2) / b.h, MAX_SCALE);
+    const s = Math.max(0.005, Math.min((size.w - PADDING * 2) / b.w, (h - PADDING * 2) / b.h, MAX_SCALE));
     return { s, ox: (size.w - b.w * s) / 2 - b.x * s, oy: (h - b.h * s) / 2 - b.y * s };
   }, [layout, size, reserveBottom]);
 
   const links = useMemo(() => findLinks(layout.displays), [layout]);
   const leads = useMemo(() => leadDisplays(layout.displays), [layout]);
-  // 有不止一块屏幕的设备。
-  const multiDisplay = useMemo(() => {
-    const seen = new Set<string>();
-    const multi = new Set<string>();
-    for (const d of layout.displays) {
-      if (seen.has(d.id.device)) multi.add(d.id.device);
-      seen.add(d.id.device);
-    }
-    return multi;
-  }, [layout]);
   const deviceCount = useMemo(() => new Set(layout.displays.map((d) => d.id.device)).size, [layout]);
   const deviceById = new Map(devices.map((d) => [d.id, d]));
 
+  // 松手后新布局到了，或者等了一会儿也没变（没挪动、引擎没接受）：不再按住。
+  const held = drag && (!drag.released || drag.released === layout) ? drag : null;
+  useEffect(() => {
+    if (!drag?.released) return;
+    if (drag.released !== layout) {
+      setDrag(null);
+      return;
+    }
+    const timer = window.setTimeout(() => setDrag(null), 600);
+    return () => window.clearTimeout(timer);
+  }, [drag, layout]);
+
+  /** 每块屏幕在画布上的位置和大小（像素），含拖动中的位移。 */
+  const boxes = layout.displays.map((d) => {
+    const moving = held?.device === d.id.device;
+    return {
+      key: `${d.id.device}/${d.id.local}`,
+      x: Math.round(view.ox + d.rect.x * view.s + GAP / 2) + (moving ? held.dx : 0),
+      y: Math.round(view.oy + d.rect.y * view.s + GAP / 2) + (moving ? held.dy : 0),
+      w: Math.max(20, Math.round(d.rect.width * view.s - GAP)),
+      h: Math.max(20, Math.round(d.rect.height * view.s - GAP)),
+    };
+  });
+
+  // 屏幕换了位置（松手吸附、别的电脑改了布局、用方向键挪动）时，从原来的地方滑过去；接缝跟着淡入。
+  // 正在拖的时候和窗口大小变化时不播。
+  const last = useRef({ boxes, size, active: undefined as string | undefined });
+  const activeDevice = devices.find((d) => d.has_input)?.id;
+  useLayoutEffect(() => {
+    const prev = last.current;
+    last.current = { boxes, size, active: activeDevice };
+    const el = ref.current;
+    if (!el) return;
+
+    if (prev.active !== activeDevice) {
+      const screen = el.querySelector(".fa-screen.active-input");
+      motion(screen, [{ backgroundColor: "var(--fa-accent-soft)" }, { backgroundColor: "var(--fa-screen-bg-active)" }], 310);
+      motion(screen?.querySelector(".fa-display-state"), [{ opacity: 0.4, transform: "translateX(4px)" }, { opacity: 1, transform: "none" }], 220);
+    }
+
+    if (prev.size !== size || (held && !held.released)) return;
+    const before = new Map(prev.boxes.map((b) => [b.key, b]));
+    let moved = false;
+    for (const b of boxes) {
+      const a = before.get(b.key);
+      if (!a || (a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h)) continue;
+      moved = true;
+      const animation = motion(
+        el.querySelector(`[data-screen-id="${CSS.escape(b.key)}"]`),
+        [
+          { transform: `translate(${a.x - b.x}px, ${a.y - b.y}px) scale(${a.w / b.w}, ${a.h / b.h})`, transformOrigin: "top left" },
+          { transform: "none", transformOrigin: "top left" },
+        ],
+        285,
+      );
+      if (animation) animation.id = "screen-settle";
+    }
+    if (moved) for (const seam of el.querySelectorAll(".fa-seam")) motion(seam, [{ opacity: 0.2 }, { opacity: 0.42, offset: 0.45 }, { opacity: 1 }], 235);
+  });
+
   const onPointerDown = (e: PointerEvent, device: string) => {
-    e.stopPropagation();
+    if (e.button !== 0 || !e.isPrimary) return;
+    // 上一次的滑动还没播完就又抓起来：直接落到位，免得和拖动的位移叠在一起。
+    for (const screen of ref.current?.querySelectorAll(".fa-screen") ?? []) {
+      for (const animation of screen.getAnimations()) if (animation.id === "screen-settle") animation.finish();
+    }
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     setDrag({ device, pointerId: e.pointerId, startX: e.clientX, startY: e.clientY, dx: 0, dy: 0 });
   };
   const onPointerMove = (e: PointerEvent) => {
-    if (!drag || e.pointerId !== drag.pointerId) return;
+    if (!drag || drag.released || e.pointerId !== drag.pointerId) return;
     setDrag({ ...drag, dx: e.clientX - drag.startX, dy: e.clientY - drag.startY });
   };
   const onPointerUp = (e: PointerEvent) => {
-    if (!drag || e.pointerId !== drag.pointerId) return;
-    const moved = Math.abs(drag.dx) + Math.abs(drag.dy) > 3;
+    if (!drag || drag.released || e.pointerId !== drag.pointerId) return;
+    const moved = Math.abs(drag.dx) + Math.abs(drag.dy) > 4;
+    if (!moved) {
+      setDrag(null);
+      return;
+    }
     // 吸附距离按布局图上的像素算（约 16 像素），不受缩放影响；屏幕间显示的缝隙也算进去。
-    if (moved) onDrop(drag.device, drag.dx / view.s, drag.dy / view.s, (SNAP_PX + GAP) / view.s);
-    else onSelect(drag.device);
-    setDrag(null);
+    onDrop(drag.device, drag.dx / view.s, drag.dy / view.s, (SNAP_PX + GAP) / view.s);
+    setDrag({ ...drag, released: layout });
+  };
+  const onCancel = () => setDrag((d) => (d && !d.released ? null : d));
+
+  // 方向键挪动聚焦的那台设备（按住 Shift 挪得更多），不吸附。
+  const onKeyDown = (e: KeyboardEvent, device: string) => {
+    const direction = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (!direction) return;
+    e.preventDefault();
+    const step = Math.round((e.shiftKey ? 18 : 6) / view.s);
+    onDrop(device, step * direction[0], step * direction[1], 0);
   };
 
+  const dragging = !!held && Math.abs(held.dx) + Math.abs(held.dy) > 4;
+
   return (
-    <div
-      className={`map ${drag ? "is-dragging" : ""}`}
-      ref={ref}
-      onPointerDown={() => onSelect(null)}
-      onPointerMove={onPointerMove}
-      onPointerUp={onPointerUp}
-      onPointerCancel={() => setDrag(null)}
-    >
-      {layout.displays.map((d) => {
-        const dev = deviceById.get(d.id.device);
-        const dragging = drag?.device === d.id.device;
-        const lead = leads.has(d);
-        const cls = [
-          "screen",
-          `hue-${hueOf(devices, d.id.device)}`,
-          dev?.status ?? "offline",
-          dev?.has_input ? "active" : "",
-          selected === d.id.device ? "selected" : "",
-          dragging ? "dragging" : "",
-        ].join(" ");
-        return (
-          <div
-            key={`${d.id.device}/${d.id.local}`}
-            className={cls}
-            style={{
-              left: view.ox + d.rect.x * view.s + GAP / 2,
-              top: view.oy + d.rect.y * view.s + GAP / 2,
-              width: d.rect.width * view.s - GAP,
-              height: d.rect.height * view.s - GAP,
-              transform: dragging ? `translate(${drag.dx}px, ${drag.dy}px)` : undefined,
-            }}
-            onPointerDown={(e) => onPointerDown(e, d.id.device)}
-            title={`${dev?.name ?? ""}：${d.name}`}
-          >
-            <div className="screen-glass">
-              {lead && dev && (
-                <div className="screen-head">
-                  <span className="screen-device">
-                    <OsIcon os={dev.os} size={13} className="screen-os" />
-                    <span className="screen-device-name">{dev.name}</span>
-                  </span>
-                  {dev.has_input ? (
-                    <span className="screen-chip here">
-                      <CursorIcon size={11} />
-                      {/* 这是设备级的标记：只知道键鼠在哪台电脑，不知道光标在它的哪块屏幕上。
-                          有多块屏幕时说"这台电脑"，免得被当成标在了这一块屏幕上。 */}
-                      {multiDisplay.has(d.id.device) ? "键鼠在这台电脑" : "键鼠在这里"}
-                    </span>
-                  ) : (
-                    <span className={`screen-chip ${dev.status}`}>{statusText(dev)}</span>
-                  )}
-                </div>
-              )}
-              <div className="screen-mark">{dev && <OsIcon os={dev.os} size={40} />}</div>
-              <div className="screen-foot">
-                <span className="screen-name">{d.name}</span>
-                <span className="screen-meta">{resolution(d, dev?.os ?? "Other")}</span>
-              </div>
-            </div>
-          </div>
-        );
-      })}
-
-      {!drag &&
-        links.map((l) => (
-          <div
-            key={l.key}
-            className={`link ${l.vertical ? "v" : "h"}`}
-            style={
-              l.vertical
-                ? { left: view.ox + l.x * view.s - SEAM / 2, top: view.oy + l.y * view.s + 10, height: Math.max(l.length * view.s - 20, 8) }
-                : { top: view.oy + l.y * view.s - SEAM / 2, left: view.ox + l.x * view.s + 10, width: Math.max(l.length * view.s - 20, 8) }
-            }
-          />
-        ))}
-
-      {/* 只有本机时没有接缝可讲；有多台但都没相贴时，告诉用户怎么做 */}
-      {deviceCount > 1 && (
-        <div className="map-legend">
-          {links.length > 0 ? (
-            <>
-              <span className="legend-link" />
-              蓝色接缝处可以跨屏
-              <span className="legend-sep" />
-              拖动屏幕调整摆放
-            </>
-          ) : (
-            <>
-              <span className="legend-link off" />
-              不同电脑的屏幕还没有相贴，把它们拖到挨在一起才能跨屏
-            </>
-          )}
+    <section className="fa-map" aria-label="显示器布局">
+      <div className="fa-map-header">
+        <div>
+          <h2>
+            <LayoutIcon /> 显示器编排
+          </h2>
+          <span>
+            {deviceCount} 台设备 · {layout.displays.length} 块屏幕
+          </span>
         </div>
-      )}
-    </div>
+        <Tip text="尺寸不同的屏幕怎么跨过去，点一下切换"><button type="button" className="fa-map-mode" onClick={onToggleMapping}>
+          映射：{mappingLabel}
+        </button></Tip>
+      </div>
+
+      <div className={`fa-canvas-grid ${dragging ? "dragging" : ""}`}>
+        <div className="fa-canvas-area" ref={ref} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onCancel} onLostPointerCapture={onCancel}>
+          {layout.displays.map((d, i) => {
+            const dev = deviceById.get(d.id.device);
+            const box = boxes[i];
+            const moving = dragging && held?.device === d.id.device;
+            const lead = leads.has(d);
+            const active = !!dev?.has_input && lead;
+            const offline = !dev || dev.status === "offline";
+            const state = dev ? statusText(dev) : "离线";
+            const cls = [
+              "fa-screen",
+              active ? "active-input" : "",
+              selected === d.id.device ? "selected" : "",
+              offline ? "offline" : "",
+              moving ? "is-dragging" : "",
+              box.w < 138 || box.h < 75 ? "compact" : "",
+              box.w < 64 || box.h < 52 ? "small" : "",
+            ].join(" ");
+            const spec = resolution(d, dev?.os ?? "Other");
+            return (
+              <Tip key={box.key} text={moving ? undefined : `${dev?.name ?? ""} · ${d.name} · ${spec}`}><button
+                type="button"
+                data-screen-id={box.key}
+                className={cls}
+                style={{
+                  left: box.x - (moving ? held.dx : 0),
+                  top: box.y - (moving ? held.dy : 0),
+                  width: box.w,
+                  height: box.h,
+                  transform: moving ? `translate(${held.dx}px, ${held.dy}px)` : undefined,
+                }}
+                aria-pressed={selected === d.id.device}
+                aria-label={`${dev?.name ?? ""} · ${d.name}${active ? "，键鼠在此" : `，${state}`}`}
+               
+                onPointerDown={(e) => onPointerDown(e, d.id.device)}
+                onClick={() => onSelect(d.id.device)}
+                onKeyDown={(e) => onKeyDown(e, d.id.device)}
+              >
+                <span className="fa-screen-spec">{d.name}</span>
+                <span className="fa-display-identity">
+                  {dev && (
+                    <span className="fa-display-icon">
+                      <OsIcon os={dev.os} size={16} />
+                    </span>
+                  )}
+                  <span className="fa-display-name">{lead ? dev?.name : "扩展屏"}</span>
+                </span>
+                <span className="fa-display-meta">{spec}</span>
+                {/* 这是设备级的标记：只知道键鼠在哪台电脑，不知道光标在它的哪块屏幕上，所以只标在主屏幕上。 */}
+                {active ? (
+                  <span className="fa-display-state">
+                    <CursorIcon size={11} /> <span>键鼠在此</span>
+                  </span>
+                ) : (
+                  lead && dev && dev.status !== "local" && state !== "在线" && <span className={`fa-display-state ${offline ? "offline-label" : "neutral"}`}>{state}</span>
+                )}
+              </button></Tip>
+            );
+          })}
+
+          {links.map((l) => {
+            const length = Math.max(12, Math.round(l.length * view.s - GAP - 8));
+            const inset = (l.length * view.s - length) / 2;
+            return (
+              <Tip key={l.key} text="跨屏接缝，点一下切换映射"><button
+                type="button"
+                className={`fa-seam ${l.vertical ? "fa-seam-v" : "fa-seam-h"}`}
+                style={
+                  l.vertical
+                    ? { left: Math.round(view.ox + l.x * view.s - SEAM / 2), top: Math.round(view.oy + l.y * view.s + inset), height: length }
+                    : { top: Math.round(view.oy + l.y * view.s - SEAM / 2), left: Math.round(view.ox + l.x * view.s + inset), width: length }
+                }
+               
+                aria-label={`切换跨屏映射，当前为${mappingLabel}`}
+                onClick={onToggleMapping}
+              >
+                <span className="fa-seam-preview" aria-hidden="true" />
+              </button></Tip>
+            );
+          })}
+        </div>
+        {children}
+      </div>
+
+      <div className="fa-map-footer">
+        <span>
+          <i className={`fa-seam-key ${links.length ? "enabled" : ""}`} />
+          {links.length
+            ? `${links.length} 条跨屏接缝`
+            : deviceCount > 1
+              ? "不同电脑的屏幕还没有相贴，把它们拖到挨在一起才能跨屏"
+              : "暂无可用跨屏接缝"}
+        </span>
+        <span>
+          <i className="fa-input-key" />
+          键鼠所在
+        </span>
+        <span className="fa-map-hint">方向键也可移动已聚焦设备</span>
+      </div>
+    </section>
   );
 }

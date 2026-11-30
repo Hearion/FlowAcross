@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { AlertDialog, Dialog } from "radix-ui";
 import { api } from "./api";
 import type { NearbyView, Os, PairingView, PermissionKind, PermissionView, ProblemView } from "./types";
-import { AlertIcon, CheckIcon, DeviceIcon } from "./ui";
+import { CheckIcon, CloseIcon, DeviceIcon, Radar, WarnIcon, motion, useChangeMotion } from "./ui";
 
 export const OS_TEXT: Record<Os, string> = {
   MacOs: "macOS",
@@ -10,27 +11,105 @@ export const OS_TEXT: Record<Os, string> = {
   Other: "其他系统",
 };
 
-export function Modal({ children, onClose, wide }: { children: ReactNode; onClose?: () => void; wide?: boolean }) {
+/** 刚有一个对话框关掉（同一次渲染里）：紧接着打开的那个从右边滑进来，关掉的那个不再播退出。 */
+let justClosed: { taken: boolean } | null = null;
+
+/** 对话框里的标题和说明用哪一套组件：确认框用 AlertDialog，其余用 Dialog。 */
+const DialogParts = createContext<typeof Dialog | typeof AlertDialog>(Dialog);
+
+export function ModalTitle({ children }: { children: ReactNode }) {
+  const Parts = useContext(DialogParts);
+  return <Parts.Title className="fa-dialog-title">{children}</Parts.Title>;
+}
+
+export function ModalDescription({ children }: { children: ReactNode }) {
+  const Parts = useContext(DialogParts);
+  return <Parts.Description className="fa-dialog-desc">{children}</Parts.Description>;
+}
+
+/**
+ * 对话框（Radix Dialog；`kind="confirm"` 时是 AlertDialog，点外面不会关）。
+ * 打开时淡入并上浮；关闭时把原样复制一份留在原地淡出，真正的对话框和焦点立即释放。
+ * `onClose`：给了就可以按 Esc 或点外面关闭。
+ */
+export function Modal({ children, onClose, kind = "" }: { children: ReactNode; onClose?: () => void; kind?: "pair" | "confirm" | "" }) {
+  // 内容是挂到 body 上的，第一次渲染时还没有：等拿到遮罩那层再播动效。
+  const [layer, setLayer] = useState<HTMLElement | null>(null);
+
+  useLayoutEffect(() => {
+    const box = layer?.firstElementChild as HTMLElement | null;
+    if (!layer || !box) return;
+    const swapped = justClosed;
+    if (swapped) swapped.taken = true;
+    else motion(layer, [{ opacity: 0.3 }, { opacity: 1 }], 185);
+    motion(box, [swapped ? { opacity: 0.66, transform: "translateX(12px)" } : { opacity: 0.88, transform: "translateY(8px) scale(.985)" }, { opacity: 1, transform: "none" }], swapped ? 200 : 245);
+
+    return () => {
+      const host = layer.parentElement;
+      const ghost = layer.cloneNode(true) as HTMLElement;
+      const opacity = getComputedStyle(layer).opacity;
+      const transform = getComputedStyle(box).transform;
+      const closed = { taken: false };
+      justClosed = closed;
+      queueMicrotask(() => {
+        if (justClosed === closed) justClosed = null;
+        // 还连在页面上：不是真的关了（开发模式下 React 会把副作用多跑一遍）。
+        if (closed.taken || layer.isConnected || !host) return;
+        ghost.className = "fa-dialog-exit";
+        ghost.inert = true;
+        ghost.setAttribute("aria-hidden", "true");
+        for (const el of ghost.querySelectorAll("[id], [role]")) {
+          el.removeAttribute("id");
+          el.removeAttribute("role");
+        }
+        host.append(ghost);
+        motion(ghost.firstElementChild, [{ transform }, { transform: "translateY(4px) scale(.987)" }], 135);
+        const fade = motion(ghost, [{ opacity }, { opacity: 0 }], 135);
+        const release = () => ghost.remove();
+        if (fade) fade.finished.then(release, release);
+        else release();
+      });
+    };
+  }, [layer]);
+
+  const Parts = kind === "confirm" ? AlertDialog : Dialog;
   return (
-    <div className="modal-backdrop" onPointerDown={(e) => e.target === e.currentTarget && onClose?.()}>
-      <div className={`modal ${wide ? "wide" : ""}`} role="dialog" aria-modal="true">
-        {children}
-      </div>
-    </div>
+    <DialogParts.Provider value={Parts}>
+      <Parts.Root open onOpenChange={(open) => !open && onClose?.()}>
+        <Parts.Portal>
+          <Parts.Overlay ref={setLayer} className="fa-dialog-overlay">
+            <Parts.Content
+              className={`fa-dialog ${kind}`}
+              // 不让焦点自动跳到第一个按钮上（确认框除外：它默认落在「取消」上）。
+              onOpenAutoFocus={(e) => {
+                if (kind === "confirm") return;
+                e.preventDefault();
+                (e.currentTarget as HTMLElement).focus({ preventScroll: true });
+              }}
+            >
+              {children}
+            </Parts.Content>
+          </Parts.Overlay>
+        </Parts.Portal>
+      </Parts.Root>
+    </DialogParts.Provider>
   );
 }
 
 export function Spinner() {
-  return <span className="spinner" aria-hidden="true" />;
+  return <span className="fa-spinner" aria-hidden="true" />;
 }
 
 /** 连不上的原因和按顺序排查的步骤（设备详情、「添加设备」窗口共用）。 */
 export function ProblemNote({ problem }: { problem: ProblemView }) {
   return (
-    <div className="problem" role="status">
-      <p className="problem-summary">{problem.summary}</p>
+    <div className="fa-device-problem" role="status">
+      <strong>
+        <WarnIcon /> 连接排查
+      </strong>
+      <p>{problem.summary}</p>
       {problem.steps.length > 0 && (
-        <ol className="problem-steps">
+        <ol>
           {problem.steps.map((s, i) => (
             <li key={i}>{s}</li>
           ))}
@@ -44,12 +123,9 @@ export function ProblemNote({ problem }: { problem: ProblemView }) {
 export function NearbyList({ nearby }: { nearby: NearbyView[] }) {
   if (nearby.length === 0) {
     return (
-      <div className="nearby-empty">
-        <div className="searching">
-          <Spinner />
-          正在查找同一网络中运行流界的电脑…
-        </div>
-        <ul className="tips">
+      <div className="fa-nearby-empty">
+        <strong>正在查找同一网络中运行流界的电脑…</strong>
+        <ul>
           <li>在另一台电脑上安装并打开流界</li>
           <li>两台电脑需要连接同一个 Wi‑Fi 或局域网</li>
           <li>公司或公共网络、访客 Wi‑Fi 可能不让设备互相发现，可以换成家用网络试试</li>
@@ -60,19 +136,19 @@ export function NearbyList({ nearby }: { nearby: NearbyView[] }) {
     );
   }
   return (
-    <ul className="nearby-list">
+    <ul className="fa-nearby-list">
       {nearby.map((d) => (
-        <li key={d.id} className={d.problem ? "with-problem" : undefined}>
-          <span className="nearby-row">
-            <DeviceIcon os={d.os} hue={4} />
-            <span className="device-info">
-              <span className="device-name">{d.name}</span>
-              <span className="device-sub">{OS_TEXT[d.os]}</span>
-            </span>
-            <button className="btn small primary" disabled={d.connecting} onClick={() => api.pairWith(d.id)}>
+        <li key={d.id} className="fa-nearby-card">
+          <div className="fa-nearby-row">
+            <DeviceIcon os={d.os} nearby />
+            <div>
+              <strong>{d.name}</strong>
+              <small>{OS_TEXT[d.os]} · 可配对</small>
+            </div>
+            <button className="fa-button primary" disabled={d.connecting} onClick={() => api.pairWith(d.id)}>
               {d.connecting ? "连接中…" : d.problem ? "重试" : "配对"}
             </button>
-          </span>
+          </div>
           {d.problem && !d.connecting && <ProblemNote problem={d.problem} />}
         </li>
       ))}
@@ -80,18 +156,46 @@ export function NearbyList({ nearby }: { nearby: NearbyView[] }) {
   );
 }
 
+/** 「一直在找」的那行字。 */
+export function Scanning({ children }: { children: ReactNode }) {
+  return (
+    <span className="fa-scanning">
+      <Radar />
+      {children}
+    </span>
+  );
+}
+
 export function AddDeviceDialog({ nearby, onClose }: { nearby: NearbyView[]; onClose: () => void }) {
   return (
     <Modal onClose={onClose}>
-      <h2>添加设备</h2>
-      <p className="modal-sub">选择要配对的电脑。配对时两台电脑会显示同一个 6 位配对码，核对一致后分别确认即可。</p>
+      <div className="fa-dialog-head">
+        <div>
+          <ModalTitle>添加设备</ModalTitle>
+          <ModalDescription>选择要配对的电脑。配对时两台电脑会显示同一个 6 位配对码，核对一致后分别确认即可。</ModalDescription>
+        </div>
+        <Dialog.Close className="fa-icon-button" aria-label="关闭添加设备窗口">
+          <CloseIcon />
+        </Dialog.Close>
+      </div>
       <NearbyList nearby={nearby} />
-      <div className="modal-actions">
-        <button className="btn" onClick={onClose}>
-          关闭
-        </button>
+      <div className="fa-dialog-actions spread">
+        <Scanning>正在自动查找附近的电脑</Scanning>
+        <Dialog.Close className="fa-button">关闭</Dialog.Close>
       </div>
     </Modal>
+  );
+}
+
+/** 配对两边各自的确认状态；状态一变那一格亮一下。 */
+function PairSide({ ok, text }: { ok: boolean; text: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useChangeMotion(ref, ok, [{ transform: "translateY(2px)", backgroundColor: "var(--fa-ok-soft)" }, { transform: "none", backgroundColor: "var(--fa-bg)" }], 220);
+  return (
+    <div ref={ref} className={ok ? "ok" : ""}>
+      {ok ? <CheckIcon /> : <i />}
+      {text}
+    </div>
   );
 }
 
@@ -99,39 +203,29 @@ export function PairingDialog({ pairing }: { pairing: PairingView }) {
   const p = pairing;
   const waiting = p.local_confirmed && !p.remote_confirmed;
   return (
-    <Modal>
-      <h2>{p.outgoing ? `与「${p.name}」配对` : `「${p.name}」请求配对`}</h2>
-      <p className="modal-sub">
-        请确认两台电脑上显示的配对码完全一致。
-        {p.outgoing ? "然后在两台电脑上都点「确认配对」。" : "如果你没有发起配对，请点「拒绝」。"}
-      </p>
-      <div className="pair-code" aria-label={`配对码 ${p.code}`}>
-        {[...p.code].map((c, i) =>
-          c === " " ? <span key={i} className="pair-gap" /> : <span key={i} className="pair-digit">{c}</span>,
-        )}
+    <Modal kind="pair">
+      <div className="fa-dialog-head centered">
+        <ModalTitle>{p.outgoing ? `与「${p.name}」配对` : `「${p.name}」请求配对`}</ModalTitle>
+        <ModalDescription>
+          请确认两台电脑上显示的配对码完全一致。
+          {p.outgoing ? "然后在两台电脑上都点「确认配对」。" : "如果你没有发起配对，请点「拒绝」。"}
+        </ModalDescription>
       </div>
-      <div className="pair-status">
-        <span className={p.local_confirmed ? "ok" : ""}>
-          {p.local_confirmed ? <CheckIcon /> : <span className="pair-pending" />}
-          {p.local_confirmed ? "本机已确认" : "本机尚未确认"}
-        </span>
-        <span className={p.remote_confirmed ? "ok" : ""}>
-          {p.remote_confirmed ? <CheckIcon /> : <span className="pair-pending" />}
-          {p.remote_confirmed ? `${p.name} 已确认` : `等待 ${p.name} 确认`}
-        </span>
+      <div className="fa-pairing-code" role="img" aria-label={`配对码 ${p.code}`}>
+        {[...p.code].map((c, i) => (
+          <span key={i}>{c === " " ? null : c}</span>
+        ))}
       </div>
-      <div className="modal-actions">
-        <button className="btn" onClick={() => api.respondPairing(p.id, false)}>
+      <div className="fa-pairing-status" aria-live="polite">
+        <PairSide ok={p.local_confirmed} text={p.local_confirmed ? "本机已确认" : "等待本机确认"} />
+        <PairSide ok={p.remote_confirmed} text={p.remote_confirmed ? `${p.name} 已确认` : `等待 ${p.name}`} />
+      </div>
+      <div className="fa-dialog-actions">
+        <button className="fa-button" onClick={() => api.respondPairing(p.id, false)}>
           {p.outgoing ? "取消" : "拒绝"}
         </button>
-        <button className="btn primary" disabled={p.local_confirmed} onClick={() => api.respondPairing(p.id, true)}>
-          {waiting ? (
-            <>
-              <Spinner /> 等待对方确认
-            </>
-          ) : (
-            "确认配对"
-          )}
+        <button className="fa-button primary" disabled={p.local_confirmed} onClick={() => api.respondPairing(p.id, true)}>
+          {waiting ? "等待对方确认…" : "确认配对"}
         </button>
       </div>
     </Modal>
@@ -154,16 +248,16 @@ export function ConfirmDialog({
   onCancel: () => void;
 }) {
   return (
-    <Modal onClose={onCancel}>
-      <h2>{title}</h2>
-      <p className="modal-sub">{body}</p>
-      <div className="modal-actions">
-        <button className="btn" onClick={onCancel}>
-          取消
-        </button>
-        <button className={`btn ${danger ? "danger-fill" : "primary"}`} onClick={onConfirm}>
+    <Modal onClose={onCancel} kind="confirm">
+      <div>
+        <ModalTitle>{title}</ModalTitle>
+        <ModalDescription>{body}</ModalDescription>
+      </div>
+      <div className="fa-dialog-actions">
+        <AlertDialog.Cancel className="fa-button">取消</AlertDialog.Cancel>
+        <AlertDialog.Action className={`fa-button ${danger ? "destructive" : "primary"}`} onClick={onConfirm}>
           {confirm}
-        </button>
+        </AlertDialog.Action>
       </div>
     </Modal>
   );
@@ -186,38 +280,38 @@ export function PermissionList({
   onError?: (msg: string) => void;
 }) {
   if (permissions.length === 0) {
-    return <p className="muted">当前系统不需要额外授权。</p>;
+    return <p className="fa-muted">当前系统不需要额外授权。</p>;
   }
   const allOk = permissions.every((p) => p.state === "granted" || p.state === "not_applicable");
   return (
     <>
-      {hint && !allOk && <div className="perm-hint">{hint}</div>}
-      <ul className="perm-list">
-      {permissions.map((p) => {
-        const t = PERMISSION_TEXT[p.kind];
-        const ok = p.state === "granted" || p.state === "not_applicable";
-        return (
-          <li key={p.kind}>
-            <span className={`perm-dot ${ok ? "ok" : ""}`}>{ok ? <CheckIcon /> : <AlertIcon />}</span>
-            <span className="perm-text">
-              <strong>{t.name}</strong>
-              <small>{t.why}</small>
-            </span>
-            {ok ? (
-              <span className="chip ok">已授权</span>
-            ) : (
-              <span className="perm-actions">
-                <button className="btn small primary" onClick={() => api.requestPermission(p.kind)}>
-                  授权
-                </button>
-                <button className="btn small" onClick={() => api.openPermissionSettings(p.kind).catch((e) => onError?.(String(e)))}>
-                  打开设置
-                </button>
-              </span>
-            )}
-          </li>
-        );
-      })}
+      {hint && !allOk && <div className="fa-perm-hint">{hint}</div>}
+      <ul className="fa-perm-list">
+        {permissions.map((p) => {
+          const t = PERMISSION_TEXT[p.kind];
+          const ok = p.state === "granted" || p.state === "not_applicable";
+          return (
+            <li key={p.kind} className={`fa-perm-card ${ok ? "" : "missing"}`}>
+              <div>
+                <strong>
+                  {t.name}
+                  <span className={`fa-badge ${ok ? "ok" : "warn"}`}>{ok ? "已授权" : "未授权"}</span>
+                </strong>
+                <small>{t.why}</small>
+              </div>
+              {!ok && (
+                <span className="fa-perm-actions">
+                  <button className="fa-button" onClick={() => api.openPermissionSettings(p.kind).catch((e) => onError?.(String(e)))}>
+                    打开设置
+                  </button>
+                  <button className="fa-button primary" onClick={() => api.requestPermission(p.kind)}>
+                    授权
+                  </button>
+                </span>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </>
   );

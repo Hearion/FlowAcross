@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
+import { Progress } from "radix-ui";
 import { api } from "./api";
 import type { UpdateError, UpdateInfo } from "./types";
-import { InfoIcon, WarnIcon } from "./ui";
+import { Appear, InfoIcon, WarnIcon } from "./ui";
 
 export type UpdatePhase = "idle" | "checking" | "latest" | "available" | "downloading" | "installing" | "error";
 
@@ -113,11 +114,11 @@ export function installNote(info: UpdateInfo): string | null {
   }
 }
 
-export function ProgressBar({ value }: { value: number | null }) {
+export function ProgressBar({ value, label = "进度" }: { value: number | null; label?: string }) {
   return (
-    <div className={`progress ${value === null ? "indeterminate" : ""}`}>
-      <div className="progress-fill" style={value === null ? undefined : { width: `${Math.round(value * 100)}%` }} />
-    </div>
+    <Progress.Root className={`fa-transfer-track ${value === null ? "indeterminate" : ""}`} value={value === null ? null : Math.round(value * 100)} aria-label={label}>
+      <Progress.Indicator className="fa-transfer-fill" style={value === null ? undefined : { transform: `scaleX(${value})` }} />
+    </Progress.Root>
   );
 }
 
@@ -127,62 +128,62 @@ export function UpdateBanner({ updater }: { updater: Updater }) {
 
   if (phase === "available" && info && !dismissed) {
     return (
-      <div className="banner info">
-        <span className="banner-icon">
+      <Appear motion="down" className="fa-notice info" role="status">
+        <span className="fa-notice-icon">
           <InfoIcon />
         </span>
-        <span className="banner-text">
+        <span className="fa-notice-text">
           流界 {info.version} 已发布。{installNote(info) ?? "更新时会先断开键鼠共享，安装完成后自动重新打开。"}
         </span>
-        <span className="banner-actions">
-          <button className="btn small" onClick={updater.dismiss}>
+        <span className="fa-notice-actions">
+          <button className="fa-button" onClick={updater.dismiss}>
             稍后
           </button>
           {info.manual ? (
-            <button className="btn small primary" onClick={() => api.openDownloadPage()}>
+            <button className="fa-button primary" onClick={() => api.openDownloadPage()}>
               打开下载页
             </button>
           ) : (
-            <button className="btn small primary" onClick={updater.install}>
+            <button className="fa-button primary" onClick={updater.install}>
               立即更新
             </button>
           )}
         </span>
-      </div>
+      </Appear>
     );
   }
   if (phase === "downloading" || phase === "installing") {
     return (
-      <div className="banner info">
-        <span className="banner-icon">
+      <Appear motion="down" className="fa-notice info" role="status">
+        <span className="fa-notice-icon">
           <InfoIcon />
         </span>
-        <span className="banner-progress">
+        <span className="fa-notice-text">
           {phase === "installing" ? "正在安装更新…" : `正在下载流界 ${info?.version ?? ""}${progress !== null ? `（${Math.round(progress * 100)}%）` : "…"}`}
           <ProgressBar value={phase === "installing" ? null : progress} />
         </span>
-      </div>
+      </Appear>
     );
   }
   // 引擎已关闭时不允许关掉横幅：必须重新打开流界才能继续使用。
   if (phase === "error" && installFailed && (needsRestart || !dismissed)) {
     return (
-      <div className="banner">
-        <span className="banner-icon">
+      <Appear motion="down" className="fa-notice" role="status">
+        <span className="fa-notice-icon">
           <WarnIcon />
         </span>
-        <span className="banner-text">{error}</span>
-        <span className="banner-actions">
+        <span className="fa-notice-text">{error}</span>
+        <span className="fa-notice-actions">
           {!needsRestart && (
-            <button className="btn small" onClick={updater.dismiss}>
+            <button className="fa-button" onClick={updater.dismiss}>
               关闭
             </button>
           )}
-          <button className="btn small primary" onClick={needsRestart ? updater.restart : updater.install}>
+          <button className="fa-button primary" onClick={needsRestart ? updater.restart : updater.install}>
             {needsRestart ? "重新打开流界" : "重试"}
           </button>
         </span>
-      </div>
+      </Appear>
     );
   }
   return null;

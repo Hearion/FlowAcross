@@ -1,12 +1,27 @@
-// 跨屏与剪贴板的设置控件：主界面侧栏和设置页共用同一套。
+// 跨屏、剪贴板、修饰键的设置控件：设置页、文件传输页和快捷键页共用。
 
-import { useEffect, useState, type ChangeEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from "react";
 import { api } from "./api";
 import type { HoldKey, MacModifier, Settings, UnsupportedView, WinKeysPreset, WinToMacKeys } from "./types";
-import { comboLabels } from "./keys";
-import { Segmented, Toggle, isMac } from "./ui";
+import { CloseIcon, Kbd, Segmented, Select, Toggle, isMac, useChangeMotion } from "./ui";
 
-const HOLD_OPTIONS: { value: HoldKey; label: string }[] = [
+/** 设置里的一行：左边标题和说明，右边控件。 */
+export function SettingRow({ title, desc, danger, badge, children }: { title: ReactNode; desc?: ReactNode; danger?: boolean; badge?: ReactNode; children?: ReactNode }) {
+  return (
+    <div className="fa-row">
+      <div className="fa-row-text">
+        <strong>
+          {title}
+          {badge}
+        </strong>
+        {desc && <small className={danger ? "fa-danger-text" : undefined}>{desc}</small>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+export const HOLD_OPTIONS: { value: HoldKey; label: string }[] = [
   { value: "none", label: "不需要" },
   { value: "ctrl", label: isMac ? "⌃" : "Ctrl" },
   { value: "alt", label: isMac ? "⌥" : "Alt" },
@@ -78,34 +93,18 @@ interface Props {
  * `unsupported`：这台电脑的桌面做不到的切换方式和效果（目前只有 Linux 的 Wayland 会话会遇到），
  * 对应的设置直接不显示，引擎也会忽略它们。
  */
-export function CrossScreenSettings({
-  settings: s,
-  update,
-  unsupported: no,
-  onHotkeys,
-}: Props & { unsupported: UnsupportedView; onHotkeys?: () => void }) {
-  const { switch_left: left, switch_right: right } = s.hotkeys;
-  // 两个方向的修饰键相同时合起来写（⌃ ⌥ ← →），否则各写各的。
-  const shared = left && right && left.mods === right.mods;
+export function CrossScreenSettings({ settings: s, update, unsupported: no }: Props & { unsupported: UnsupportedView }) {
   return (
     <>
       {!no.hold_key && (
-        <div className="setting">
-          <div className="setting-text">
-            <span>按住按键才跨屏</span>
-            <small>防止鼠标甩到边上时意外切换</small>
-          </div>
+        <SettingRow title="按住按键才跨屏" desc="防止鼠标甩到屏幕边缘时误切">
           <Segmented label="按住按键才跨屏" value={s.hold_key} options={HOLD_OPTIONS} onChange={(v) => update({ hold_key: v })} />
-        </div>
+        </SettingRow>
       )}
       {!no.dwell && (
-        <div className="setting">
-          <div className="setting-text">
-            <span>贴边停留</span>
-            <small>到达边缘后停一下再切换</small>
-          </div>
+        <SettingRow title="贴边停留延迟" desc="到达接缝边缘后停留片刻再穿越">
           <Segmented
-            label="贴边停留"
+            label="贴边停留延迟"
             value={String(s.dwell_ms) as "0" | "300" | "600"}
             options={[
               { value: "0", label: "立即" },
@@ -114,99 +113,38 @@ export function CrossScreenSettings({
             ]}
             onChange={(v) => update({ dwell_ms: Number(v) })}
           />
-        </div>
+        </SettingRow>
       )}
-      <div className="setting">
-        <div className="setting-text">
-          <span>尺寸不同的屏幕</span>
-          <small>{s.mapping === "Continuous" ? "只能从两块屏幕相贴的部分穿过" : "整条边都能穿过，按比例对应"}</small>
-        </div>
+      <SettingRow title="不同尺寸屏幕跨边方式" desc={s.mapping === "Continuous" ? "只能从两块屏幕相贴的部分穿过" : "整条边都能穿过，按比例对应"}>
         <Segmented
-          label="跨边映射"
+          label="不同尺寸屏幕跨边方式"
           value={s.mapping}
           options={[
-            { value: "Continuous", label: "对齐" },
+            { value: "Continuous", label: "严格对齐" },
             { value: "Proportional", label: "按比例" },
           ]}
           onChange={(v) => update({ mapping: v })}
         />
-      </div>
-      <div className="setting">
-        <div className="setting-text">
-          <span>滚轮速度</span>
-          <small>控制其他电脑时滚轮滚得多快，在这台电脑上设置</small>
-        </div>
-        <Segmented
-          label="滚轮速度"
-          value={nearestWheelSpeed(s.wheel_speed)}
-          options={WHEEL_SPEEDS}
-          onChange={(v) => update({ wheel_speed: Number(v) })}
-        />
-      </div>
-      <div className="setting inline">
-        <div className="setting-text">
-          <span>屏幕角落不切换</span>
-          <small>避免误触触发角、开始菜单</small>
-        </div>
-        <Toggle label="屏幕角落不切换" checked={s.corner_guard} onChange={(v) => update({ corner_guard: v })} />
-      </div>
+      </SettingRow>
+      <SettingRow title="远程滚轮速度" desc="控制其他电脑时滚轮滚得多快，在这台电脑上设置">
+        <Segmented label="远程滚轮速度" value={nearestWheelSpeed(s.wheel_speed)} options={WHEEL_SPEEDS} onChange={(v) => update({ wheel_speed: Number(v) })} />
+      </SettingRow>
+      <SettingRow title="屏幕角落防误触" desc="避免误触触发角、开始菜单，角落不触发跨屏">
+        <Toggle label="屏幕角落防误触" checked={s.corner_guard} onChange={(v) => update({ corner_guard: v })} />
+      </SettingRow>
       {!no.edge_glow && (
-        <div className="setting inline">
-          <div className="setting-text">
-            <span>跨屏时显示边缘浮光</span>
-            <small>键鼠来到这台电脑时，进来的那条屏幕边亮一下</small>
-          </div>
-          <Toggle label="跨屏时显示边缘浮光" checked={s.edge_glow} onChange={(v) => update({ edge_glow: v })} />
-        </div>
-      )}
-      {!no.local_hotkey && (
-        <div className="setting inline">
-          <div className="setting-text">
-            <span>快捷键切换</span>
-            <small>
-              切到左右相邻的电脑
-              {onHotkeys && (
-                <>
-                  ，
-                  <button type="button" className="link" onClick={onHotkeys}>
-                    修改快捷键
-                  </button>
-                </>
-              )}
-            </small>
-          </div>
-          {shared ? (
-            <span className="keys">
-              {[...comboLabels(left).slice(0, -1), comboLabels(left).at(-1), comboLabels(right).at(-1)].map((k, i) => (
-                <kbd key={i}>{k}</kbd>
-              ))}
-            </span>
-          ) : left || right ? (
-            <span className="keys-stack">
-              {[left, right].map(
-                (c, i) =>
-                  c && (
-                    <span className="keys" key={i}>
-                      {comboLabels(c).map((k, j) => (
-                        <kbd key={j}>{k}</kbd>
-                      ))}
-                    </span>
-                  ),
-              )}
-            </span>
-          ) : (
-            <span className="row-value">未设置</span>
-          )}
-        </div>
+        <SettingRow title="跨屏边缘提示" desc="键鼠来到这台电脑时，进来的那条屏幕边亮一下">
+          <Toggle label="跨屏边缘提示" checked={s.edge_glow} onChange={(v) => update({ edge_glow: v })} />
+        </SettingRow>
       )}
     </>
   );
 }
 
 const WIN_KEY_PRESETS: { value: WinKeysPreset; label: string }[] = [
-  { value: "windows", label: "Windows" },
-  { value: "mac_position", label: "Mac 键位" },
-  { value: "direct", label: "直通" },
+  { value: "windows", label: "Windows 习惯" },
+  { value: "mac_position", label: "Mac 物理键位" },
+  { value: "direct", label: "直通不转换" },
   { value: "custom", label: "自定义" },
 ];
 
@@ -235,7 +173,6 @@ const PC_KEYS: { key: keyof WinToMacKeys; label: string }[] = [
   { key: "alt", label: "Alt" },
 ];
 
-/** 被 PC 键盘控制时修饰键的对应。按键由被控制的 Mac 换算，所以只在 Mac 上显示。 */
 /** 应用名在各系统上指什么，写在名单下面。 */
 const APP_NAME_HINT: Record<string, string> = {
   MacOs: "应用名就是它在程序坞和菜单栏里显示的名字，比如 Keynote、Parallels Desktop。",
@@ -259,41 +196,35 @@ export function AutoLockSetting({ settings: s, update, recent, os }: Props & { r
   };
   return (
     <>
-      <div className="setting inline">
-        <div className="setting-text">
-          <span>全屏时锁定在本机</span>
-          <small>全屏玩游戏、演示、看视频时，鼠标碰到屏幕边不会切到别的电脑</small>
-        </div>
-        <Toggle label="全屏时锁定在本机" checked={s.auto_lock_fullscreen} onChange={(v) => update({ auto_lock_fullscreen: v })} />
-      </div>
-      <div className="setting">
-        <div className="setting-text">
-          <span>这些应用在前台时锁定在本机</span>
-          <small>切到别的应用后自动恢复，不用手动解除</small>
-        </div>
+      <SettingRow title="全屏时自动锁定在本机" desc="全屏玩游戏、演示、看视频时，鼠标碰到屏幕边不会切到别的电脑">
+        <Toggle label="全屏时自动锁定在本机" checked={s.auto_lock_fullscreen} onChange={(v) => update({ auto_lock_fullscreen: v })} />
+      </SettingRow>
+      <div className="fa-panel-stack fa-row-divided">
+        <div className="fa-subheading">这些应用在前台时自动锁定在本机，切到别的应用后恢复</div>
         {apps.length > 0 && (
-          <ul className="app-list">
+          <div className="fa-app-chips">
             {apps.map((a) => (
-              <li key={a}>
-                <span>{a}</span>
-                <button type="button" className="link" onClick={() => update({ auto_lock_apps: apps.filter((x) => x !== a) })}>
-                  移除
+              <span className="fa-app-chip" key={a}>
+                {a}
+                <button type="button" aria-label={`移除 ${a}`} onClick={() => update({ auto_lock_apps: apps.filter((x) => x !== a) })}>
+                  <CloseIcon />
                 </button>
-              </li>
+              </span>
             ))}
-          </ul>
+          </div>
         )}
-        <div className="app-add">
-          <input
-            className="text-input"
-            list="recent-apps"
-            value={draft}
-            maxLength={64}
-            placeholder="应用名，可以从最近用过的应用里选"
-            aria-label="要添加的应用名"
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && add()}
-          />
+        <div className="fa-app-add">
+          <span className="fa-text-field">
+            <input
+              list="recent-apps"
+              value={draft}
+              maxLength={64}
+              placeholder="应用名，可以从最近用过的应用里选"
+              aria-label="要添加的应用名"
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && add()}
+            />
+          </span>
           <datalist id="recent-apps">
             {recent
               .filter((r) => !has(r))
@@ -301,16 +232,28 @@ export function AutoLockSetting({ settings: s, update, recent, os }: Props & { r
                 <option key={r} value={r} />
               ))}
           </datalist>
-          <button type="button" className="btn small" disabled={!name || has(name)} onClick={add}>
-            添加
+          <button type="button" className="fa-button" disabled={!name || has(name)} onClick={add}>
+            添加应用
           </button>
         </div>
-        <small className="app-hint">{APP_NAME_HINT[os] ?? APP_NAME_HINT.Linux}流界自己的窗口在前台时不会锁定；手动的「锁定在本机」不受影响。</small>
+        <p className="fa-note">{APP_NAME_HINT[os] ?? APP_NAME_HINT.Linux}流界自己的窗口在前台时不会锁定；手动的「锁定本机」不受影响。</p>
       </div>
     </>
   );
 }
 
+/** 预设换了之后，对应的 Mac 键名滑一下，提示它变了。 */
+function ModifierTarget({ label }: { label: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useChangeMotion(ref, label, [{ opacity: 0.52, transform: "translateX(3px)" }, { opacity: 1, transform: "none" }], 200);
+  return (
+    <span ref={ref} className="fa-modifier-target">
+      {label}
+    </span>
+  );
+}
+
+/** 被 PC 键盘控制时修饰键的对应。按键由被控制的 Mac 换算，所以只在 Mac 上显示。 */
 export function WinKeysSetting({ settings: s, update }: Props) {
   const preset = s.win_keys;
   const custom = preset === "custom";
@@ -320,57 +263,40 @@ export function WinKeysSetting({ settings: s, update }: Props) {
     v === "custom" && !custom ? update({ win_keys: v, win_keys_custom: current }) : update({ win_keys: v });
 
   return (
-    <>
-      <div className="setting">
-        <div className="setting-text">
-          <span>Windows 键盘的修饰键</span>
-          <small>{PRESET_DESC[s.win_keys]}</small>
+    <div className="fa-panel-stack">
+      <div className="fa-row-head">
+        <div>
+          <h2 className="fa-panel-title">Windows 键盘在 Mac 上的修饰键</h2>
+          <div className="fa-panel-sub">{PRESET_DESC[s.win_keys]}</div>
         </div>
-        <Segmented label="Windows 键盘的修饰键" value={s.win_keys} options={WIN_KEY_PRESETS} onChange={pick} />
+        <Segmented label="修饰键预设" value={s.win_keys} options={WIN_KEY_PRESETS} onChange={pick} />
       </div>
-      {PC_KEYS.map(({ key, label }) => (
-        <div className="setting inline" key={key}>
-          <span className="keys">
-            <kbd>{label}</kbd>
-          </span>
-          {custom ? (
-            <Segmented
-              label={`${label} 对应 Mac 的`}
-              value={current[key]}
-              options={MAC_KEYS}
-              onChange={(v) => update({ win_keys_custom: { ...current, [key]: v } })}
-            />
-          ) : (
-            <span className="row-value">{MAC_KEYS.find((k) => k.value === current[key])?.label}</span>
-          )}
-        </div>
-      ))}
-    </>
+      <div className="fa-modifier-grid">
+        {PC_KEYS.map(({ key, label }) => (
+          <div key={key}>
+            <Kbd>{label}</Kbd>
+            <span className="fa-modifier-arrow">→</span>
+            {custom ? (
+              <Select label={`${label} 对应 Mac 的`} value={current[key]} options={MAC_KEYS} onChange={(v) => update({ win_keys_custom: { ...current, [key]: v } })} />
+            ) : (
+              <ModifierTarget label={MAC_KEYS.find((k) => k.value === current[key])?.label ?? ""} />
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
-export function ClipboardSetting({ settings: s, update, title = false }: Props & { title?: boolean }) {
+export function ClipboardSetting({ settings: s, update }: Props) {
   return (
     <>
-      <div className="setting inline">
-        <div className="setting-text">
-          <span className={title ? "panel-title" : undefined}>共享剪贴板</span>
-          <small>在一台电脑复制文字、文件或截图，切到另一台直接粘贴</small>
-        </div>
+      <SettingRow title="共享剪贴板" desc="在一台电脑复制文字、文件或截图，切到另一台直接粘贴">
         <Toggle label="共享剪贴板" checked={s.clipboard} onChange={(v) => update({ clipboard: v })} />
-      </div>
-      <div className="setting inline">
-        <div className="setting-text">
-          <span>复制文件和图片</span>
-          <small>键鼠切过去时自动传输，超过 1 GB 需要手动接收</small>
-        </div>
-        <Toggle
-          label="复制文件和图片"
-          checked={s.clipboard && s.clipboard_files}
-          disabled={!s.clipboard}
-          onChange={(v) => update({ clipboard_files: v })}
-        />
-      </div>
+      </SettingRow>
+      <SettingRow title="同步复制的文件和截图" desc="键鼠切过去时自动传输并写入剪贴板，超过 1 GB 需要手动接收">
+        <Toggle label="同步复制的文件和截图" checked={s.clipboard && s.clipboard_files} disabled={!s.clipboard} onChange={(v) => update({ clipboard_files: v })} />
+      </SettingRow>
     </>
   );
 }
@@ -378,17 +304,8 @@ export function ClipboardSetting({ settings: s, update, title = false }: Props &
 /** 文件和图片传输的限速。 */
 export function TransferLimitSetting({ settings: s, update }: Props) {
   return (
-    <div className="setting">
-      <div className="setting-text">
-        <span>文件传输限速（MB/s）</span>
-        <small>{s.transfer_limit_kb ? "传文件时不超过这个速度，给键鼠留出带宽" : "传文件时鼠标发卡的话，选低一点"}</small>
-      </div>
-      <Segmented
-        label="文件传输限速"
-        value={nearestTransferLimit(s.transfer_limit_kb)}
-        options={TRANSFER_LIMITS}
-        onChange={(v) => update({ transfer_limit_kb: Number(v) })}
-      />
-    </div>
+    <SettingRow title="文件传输限速（MB/s）" desc={s.transfer_limit_kb ? "传文件时不超过这个速度，给键鼠留出带宽" : "传文件时鼠标发卡的话，选低一点"}>
+      <Segmented label="文件传输限速" value={nearestTransferLimit(s.transfer_limit_kb)} options={TRANSFER_LIMITS} onChange={(v) => update({ transfer_limit_kb: Number(v) })} />
+    </SettingRow>
   );
 }

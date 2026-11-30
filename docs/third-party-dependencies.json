@@ -2,7 +2,7 @@
   "description": "Declared licenses and notices from all locked Cargo dependencies (including build/dev and non-host targets) and production npm dependencies. Not a legal compatibility certification.",
   "lockfiles": {
     "Cargo.lock": "d3093bda3aa66b7cda9810b1d331cdc3ef0622fcdebc8f0080ca3e21e497bd43",
-    "app/package-lock.json": "944214edd333b2a49b589d69542bc21b65f2f407327c96cb1cc105d2458d7430"
+    "app/package-lock.json": "f0ab29ac060721ae9d82d84c4d07bc48640c9e23a6aab738ad156cfc82ea7ca0"
   },
   "dependencies": [
     {
@@ -9938,15 +9938,897 @@
     },
     {
       "ecosystem": "npm",
-      "name": "@fontsource-variable/inter",
-      "version": "5.3.0",
-      "license": "OFL-1.1",
-      "repository": "git+https://github.com/fontsource/font-files.git",
-      "source": "https://registry.npmjs.org/@fontsource-variable/inter/-/inter-5.3.0.tgz",
+      "name": "@floating-ui/core",
+      "version": "1.8.0",
+      "license": "MIT",
+      "repository": "https://github.com/floating-ui/floating-ui.git",
+      "source": "https://registry.npmjs.org/@floating-ui/core/-/core-1.8.0.tgz",
       "notices": [
         {
           "file": "LICENSE",
-          "sha256": "bfe1e5d7dd50372dc9a580b1e31ce9bdaa5541a39b1ccf4874fdad2bfb92c89e"
+          "sha256": "6c1117dc530c1ffcffb309e6bd53f333c2620453285327bde5ce91516eee1011"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@floating-ui/dom",
+      "version": "1.8.0",
+      "license": "MIT",
+      "repository": "https://github.com/floating-ui/floating-ui.git",
+      "source": "https://registry.npmjs.org/@floating-ui/dom/-/dom-1.8.0.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "6c1117dc530c1ffcffb309e6bd53f333c2620453285327bde5ce91516eee1011"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@floating-ui/react-dom",
+      "version": "2.1.9",
+      "license": "MIT",
+      "repository": "https://github.com/floating-ui/floating-ui.git",
+      "source": "https://registry.npmjs.org/@floating-ui/react-dom/-/react-dom-2.1.9.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "6c1117dc530c1ffcffb309e6bd53f333c2620453285327bde5ce91516eee1011"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@floating-ui/utils",
+      "version": "0.2.12",
+      "license": "MIT",
+      "repository": "https://github.com/floating-ui/floating-ui.git",
+      "source": "https://registry.npmjs.org/@floating-ui/utils/-/utils-0.2.12.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "6c1117dc530c1ffcffb309e6bd53f333c2620453285327bde5ce91516eee1011"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/number",
+      "version": "1.1.3",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/number/-/number-1.1.3.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/primitive",
+      "version": "1.2.0",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/primitive/-/primitive-1.2.0.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-accessible-icon",
+      "version": "1.2.0",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-accessible-icon/-/react-accessible-icon-1.2.0.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-accordion",
+      "version": "1.3.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-accordion/-/react-accordion-1.3.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-alert-dialog",
+      "version": "1.2.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-alert-dialog/-/react-alert-dialog-1.2.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-arrow",
+      "version": "1.1.17",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-arrow/-/react-arrow-1.1.17.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-aspect-ratio",
+      "version": "1.2.0",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-aspect-ratio/-/react-aspect-ratio-1.2.0.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-avatar",
+      "version": "1.3.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-avatar/-/react-avatar-1.3.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-checkbox",
+      "version": "1.4.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-checkbox/-/react-checkbox-1.4.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-collapsible",
+      "version": "1.2.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-collapsible/-/react-collapsible-1.2.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-collection",
+      "version": "1.2.0",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-collection/-/react-collection-1.2.0.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-compose-refs",
+      "version": "1.1.5",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-compose-refs/-/react-compose-refs-1.1.5.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-context",
+      "version": "1.3.0",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-context/-/react-context-1.3.0.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-context-menu",
+      "version": "2.4.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-context-menu/-/react-context-menu-2.4.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-dialog",
+      "version": "1.3.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-dialog/-/react-dialog-1.3.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-direction",
+      "version": "1.2.0",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-direction/-/react-direction-1.2.0.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-dismissable-layer",
+      "version": "1.2.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-dismissable-layer/-/react-dismissable-layer-1.2.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-dropdown-menu",
+      "version": "2.2.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-dropdown-menu/-/react-dropdown-menu-2.2.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-focus-guards",
+      "version": "1.2.0",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-focus-guards/-/react-focus-guards-1.2.0.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-focus-scope",
+      "version": "1.3.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-focus-scope/-/react-focus-scope-1.3.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-form",
+      "version": "0.3.0",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-form/-/react-form-0.3.0.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-hover-card",
+      "version": "1.2.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-hover-card/-/react-hover-card-1.2.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-id",
+      "version": "1.1.4",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-id/-/react-id-1.1.4.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-label",
+      "version": "2.1.17",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-label/-/react-label-2.1.17.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-menu",
+      "version": "2.2.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-menu/-/react-menu-2.2.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-menubar",
+      "version": "1.2.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-menubar/-/react-menubar-1.2.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-navigation-menu",
+      "version": "1.4.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-navigation-menu/-/react-navigation-menu-1.4.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-one-time-password-field",
+      "version": "0.2.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-one-time-password-field/-/react-one-time-password-field-0.2.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-password-toggle-field",
+      "version": "0.2.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-password-toggle-field/-/react-password-toggle-field-0.2.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-popover",
+      "version": "1.3.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-popover/-/react-popover-1.3.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-popper",
+      "version": "1.4.0",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-popper/-/react-popper-1.4.0.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-portal",
+      "version": "1.2.0",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-portal/-/react-portal-1.2.0.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-presence",
+      "version": "1.1.11",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-presence/-/react-presence-1.1.11.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-primitive",
+      "version": "2.2.0",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-primitive/-/react-primitive-2.2.0.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-progress",
+      "version": "1.2.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-progress/-/react-progress-1.2.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-radio-group",
+      "version": "1.5.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-radio-group/-/react-radio-group-1.5.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-roving-focus",
+      "version": "1.2.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-roving-focus/-/react-roving-focus-1.2.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-scroll-area",
+      "version": "1.4.0",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-scroll-area/-/react-scroll-area-1.4.0.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-select",
+      "version": "2.4.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-select/-/react-select-2.4.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-separator",
+      "version": "1.2.0",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-separator/-/react-separator-1.2.0.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-slider",
+      "version": "1.6.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-slider/-/react-slider-1.6.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-slot",
+      "version": "1.5.0",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-slot/-/react-slot-1.5.0.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-switch",
+      "version": "1.4.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-switch/-/react-switch-1.4.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-tabs",
+      "version": "1.2.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-tabs/-/react-tabs-1.2.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-toast",
+      "version": "1.3.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-toast/-/react-toast-1.3.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-toggle",
+      "version": "1.2.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-toggle/-/react-toggle-1.2.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-toggle-group",
+      "version": "1.2.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-toggle-group/-/react-toggle-group-1.2.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-toolbar",
+      "version": "1.2.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-toolbar/-/react-toolbar-1.2.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-tooltip",
+      "version": "1.4.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-tooltip/-/react-tooltip-1.4.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-use-callback-ref",
+      "version": "1.1.5",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-use-callback-ref/-/react-use-callback-ref-1.1.5.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-use-controllable-state",
+      "version": "1.3.0",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-use-controllable-state/-/react-use-controllable-state-1.3.0.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-use-effect-event",
+      "version": "0.0.5",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-use-effect-event/-/react-use-effect-event-0.0.5.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-use-escape-keydown",
+      "version": "1.1.6",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-use-escape-keydown/-/react-use-escape-keydown-1.1.6.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-use-is-hydrated",
+      "version": "0.1.3",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-use-is-hydrated/-/react-use-is-hydrated-0.1.3.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-use-layout-effect",
+      "version": "1.1.4",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-use-layout-effect/-/react-use-layout-effect-1.1.4.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-use-previous",
+      "version": "1.1.4",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-use-previous/-/react-use-previous-1.1.4.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-use-rect",
+      "version": "1.1.4",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-use-rect/-/react-use-rect-1.1.4.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-use-size",
+      "version": "1.1.5",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-use-size/-/react-use-size-1.1.5.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/react-visually-hidden",
+      "version": "1.2.13",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/react-visually-hidden/-/react-visually-hidden-1.2.13.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@radix-ui/rect",
+      "version": "1.1.3",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/@radix-ui/rect/-/rect-1.1.3.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
         }
       ]
     },
@@ -9969,6 +10851,104 @@
         {
           "file": "LICENSE.spdx",
           "sha256": "7c667b0cf9860e6a1e3f221a84c0162f35268665acf88dce521ed665ed1e7b93"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@types/react",
+      "version": "19.3.0",
+      "license": "MIT",
+      "repository": "https://github.com/DefinitelyTyped/DefinitelyTyped.git",
+      "source": "https://registry.npmjs.org/@types/react/-/react-19.3.0.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "ff82c90f84945c60601e96b43246009b9bc589f3ebe1cd8a0fd39a3520d8c310"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "@types/react-dom",
+      "version": "19.3.0",
+      "license": "MIT",
+      "repository": "https://github.com/DefinitelyTyped/DefinitelyTyped.git",
+      "source": "https://registry.npmjs.org/@types/react-dom/-/react-dom-19.3.0.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "ff82c90f84945c60601e96b43246009b9bc589f3ebe1cd8a0fd39a3520d8c310"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "aria-hidden",
+      "version": "1.2.6",
+      "license": "MIT",
+      "repository": "git+https://github.com/theKashey/aria-hidden.git",
+      "source": "https://registry.npmjs.org/aria-hidden/-/aria-hidden-1.2.6.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "07dfb46d2e36d9987c2ed339eb9be60c16819f90d467ccb6777a88c87f23a317"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "csstype",
+      "version": "3.2.3",
+      "license": "MIT",
+      "repository": "https://github.com/frenic/csstype",
+      "source": "https://registry.npmjs.org/csstype/-/csstype-3.2.3.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "6a972b33787e14304b4cfca68387f8644d11788a5d551731196b8e64dd9f0431"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "detect-node-es",
+      "version": "1.1.0",
+      "license": "MIT",
+      "repository": "https://github.com/thekashey/detect-node",
+      "source": "https://registry.npmjs.org/detect-node-es/-/detect-node-es-1.1.0.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "5dd2a43c0ed685c43ca99a0e640318ea1a36ba95395f843a5ba8cc779b7cab2b"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "get-nonce",
+      "version": "1.0.1",
+      "license": "MIT",
+      "repository": "git@github.com:theKashey/get-nonce.git",
+      "source": "https://registry.npmjs.org/get-nonce/-/get-nonce-1.0.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "a05c505267a8736ef8af08d800132d98d47b18cb374891438d1fcb104f494949"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "radix-ui",
+      "version": "1.8.1",
+      "license": "MIT",
+      "repository": "git+https://github.com/radix-ui/primitives.git",
+      "source": "https://registry.npmjs.org/radix-ui/-/radix-ui-1.8.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "74144f6a3a6cb5150f30b4c09011121201349ea0b2d2a0ec3f0bad1399c0e559"
         }
       ]
     },
@@ -10002,6 +10982,43 @@
     },
     {
       "ecosystem": "npm",
+      "name": "react-remove-scroll",
+      "version": "2.7.2",
+      "license": "MIT",
+      "repository": "https://github.com/theKashey/react-remove-scroll",
+      "source": "https://registry.npmjs.org/react-remove-scroll/-/react-remove-scroll-2.7.2.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "07dfb46d2e36d9987c2ed339eb9be60c16819f90d467ccb6777a88c87f23a317"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "react-remove-scroll-bar",
+      "version": "2.3.8",
+      "license": "MIT",
+      "repository": "https://github.com/theKashey/react-remove-scroll-bar",
+      "source": "https://registry.npmjs.org/react-remove-scroll-bar/-/react-remove-scroll-bar-2.3.8.tgz",
+      "notices": []
+    },
+    {
+      "ecosystem": "npm",
+      "name": "react-style-singleton",
+      "version": "2.2.3",
+      "license": "MIT",
+      "repository": "https://github.com/theKashey/react-style-singleton",
+      "source": "https://registry.npmjs.org/react-style-singleton/-/react-style-singleton-2.2.3.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "07dfb46d2e36d9987c2ed339eb9be60c16819f90d467ccb6777a88c87f23a317"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
       "name": "scheduler",
       "version": "0.28.0",
       "license": "MIT",
@@ -10013,7 +11030,51 @@
           "sha256": "cf9b17822d1fcd4ff32ccbe14183386fb3adf6f2ff92dc184130823f7fc28173"
         }
       ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "tslib",
+      "version": "2.9.1",
+      "license": "0BSD",
+      "repository": "https://github.com/Microsoft/tslib.git",
+      "source": "https://registry.npmjs.org/tslib/-/tslib-2.9.1.tgz",
+      "notices": [
+        {
+          "file": "LICENSE.txt",
+          "sha256": "0e8d2550baea17eb3072c4f919b36fbf9852bb49dba948549872e713863c0834"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "use-callback-ref",
+      "version": "1.3.3",
+      "license": "MIT",
+      "repository": "https://github.com/theKashey/use-callback-ref/",
+      "source": "https://registry.npmjs.org/use-callback-ref/-/use-callback-ref-1.3.3.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "07dfb46d2e36d9987c2ed339eb9be60c16819f90d467ccb6777a88c87f23a317"
+        }
+      ]
+    },
+    {
+      "ecosystem": "npm",
+      "name": "use-sidecar",
+      "version": "1.1.3",
+      "license": "MIT",
+      "repository": "https://github.com/theKashey/use-sidecar",
+      "source": "https://registry.npmjs.org/use-sidecar/-/use-sidecar-1.1.3.tgz",
+      "notices": [
+        {
+          "file": "LICENSE",
+          "sha256": "07dfb46d2e36d9987c2ed339eb9be60c16819f90d467ccb6777a88c87f23a317"
+        }
+      ]
     }
   ],
-  "missing": []
+  "missing": [
+    "npm:react-remove-scroll-bar@2.3.8"
+  ]
 }

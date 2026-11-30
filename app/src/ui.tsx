@@ -1,19 +1,13 @@
 // 界面共用的小组件与工具。
 
-import type { ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactElement, type ReactNode, type RefObject } from "react";
+import { RadioGroup, Select as RadixSelect, Switch, Tooltip } from "radix-ui";
 import logoUrl from "./assets/logo.png";
 import type { DeviceView, Display, Os } from "./types";
 
 export const isMac = typeof navigator !== "undefined" && /Mac/i.test(navigator.userAgent);
 
-/** 每台设备一个颜色，用于屏幕壁纸和侧栏图标，帮助用户把屏幕和设备对应起来。 */
-export const HUE_COUNT = 5;
-export function hueOf(devices: DeviceView[], id: string): number {
-  const i = devices.findIndex((d) => d.id === id);
-  return (i < 0 ? 0 : i) % HUE_COUNT;
-}
-
-/** 设备的连接状态文字，侧栏和布局图共用（"键鼠在这里 / 控制中"由各处自己显示）。 */
+/** 设备的连接状态文字，侧栏和布局图共用（"键鼠在此 / 控制中"由各处自己显示）。 */
 export function statusText(d: DeviceView): string {
   if (d.status === "local") return "本机";
   if (d.paused) return "已暂停";
@@ -46,11 +40,80 @@ export function resolution(d: Display, os: Os, detailed = false): string {
   return detailed ? `${size(w, h)}，缩放 ${pct}%` : `${size(w, h)}（${pct}%）`;
 }
 
+// ==================== 动效 ====================
+
+export const EASE = "cubic-bezier(.16, 1, .3, 1)";
+
+const reducedMotion = typeof matchMedia === "undefined" ? null : matchMedia("(prefers-reduced-motion: reduce)");
+
+/** 用 Web Animations 播一段一次性的动效；系统开着「减少动态效果」时不播。 */
+export function motion(el: Element | null | undefined, frames: Keyframe[], duration: number, easing: string = EASE): Animation | null {
+  if (!el || reducedMotion?.matches) return null;
+  return el.animate(frames, { duration, easing });
+}
+
+/** `value` 变了（不含第一次显示）就在 `ref` 上播一段动效。 */
+export function useChangeMotion(ref: RefObject<Element | null>, value: unknown, frames: Keyframe[], duration: number) {
+  const last = useRef(value);
+  useLayoutEffect(() => {
+    if (last.current === value) return;
+    last.current = value;
+    motion(ref.current, frames, duration);
+  });
+}
+
+/**
+ * 页面切换：`value` 在 `order` 里往后走时内容从右边滑进来，往前走时从左边。
+ * `distance`：滑动的像素数。
+ */
+export function usePageMotion(ref: RefObject<Element | null>, value: string, order: readonly string[], distance: number, duration: number) {
+  const last = useRef(value);
+  useLayoutEffect(() => {
+    if (last.current === value) return;
+    const direction = Math.sign(order.indexOf(value) - order.indexOf(last.current)) || 1;
+    last.current = value;
+    motion(ref.current, [{ opacity: 0.55, transform: `translateX(${direction * distance}px)` }, { opacity: 1, transform: "none" }], duration);
+  });
+}
+
+const SettledContext = createContext<{ current: boolean }>({ current: true });
+
+/** 包住一个页面：页面刚显示时里面的 `Appear` 不播动效，之后才出现的才播。 */
+export function Settled({ children }: { children: ReactNode }) {
+  const settled = useRef(false);
+  useEffect(() => {
+    settled.current = true;
+  }, []);
+  return <SettledContext.Provider value={settled}>{children}</SettledContext.Provider>;
+}
+
+/** 页面已经显示之后才出现的内容（提示条、新的一行传输），出现时播一下进入动效。 */
+export function Appear({
+  as: Tag = "div",
+  motion: name,
+  ...props
+}: { as?: "div" | "span"; motion: "down" | "up" | "row" | "pop" } & HTMLAttributes<HTMLElement>) {
+  const settled = useContext(SettledContext);
+  const [animate] = useState(() => settled.current);
+  return <Tag {...props} data-appear={animate ? name : undefined} />;
+}
+
+// ==================== 图标 ====================
+
+/** 线条图标的统一外壳：24 网格、1.8 线宽、圆头圆角。 */
+function Line({ size = 16, width = 1.8, children }: { size?: number; width?: number; children: ReactNode }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={width} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {children}
+    </svg>
+  );
+}
+
 export function ComputerIcon({ size = 16, className }: { size?: number; className?: string }) {
   return (
-    <svg className={className} width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="3" y="4" width="18" height="12" rx="2" fill="none" stroke="currentColor" strokeWidth="1.8" />
-      <path d="M9 20h6M12 16v4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+    <svg className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+      <rect x="3" y="4" width="18" height="12" rx="2" />
+      <path d="M9 20h6M12 16v4" strokeLinecap="round" />
     </svg>
   );
 }
@@ -71,134 +134,82 @@ export function OsIcon({ os, size = 16, className }: { os: Os; size?: number; cl
   return <ComputerIcon size={size} className={className} />;
 }
 
-/** 侧栏里的设备图标：一块迷你屏幕，壁纸色和布局图里这台设备的屏幕一致，中间是系统标志。 */
-export function DeviceIcon({ os, hue }: { os: Os; hue: number }) {
+/** 设备图标：一个小方块，里面是系统标志。`nearby`：还没配对的电脑，用紫色区分。 */
+export function DeviceIcon({ os, nearby }: { os: Os; nearby?: boolean }) {
   return (
-    <span className={`device-icon hue-${hue}`}>
-      <span className="device-icon-screen">
-        <OsIcon os={os} size={13} />
-      </span>
-      <span className="device-icon-stand" />
+    <span className={`fa-device-icon ${nearby ? "nearby" : ""}`}>
+      <OsIcon os={os} size={16} />
     </span>
   );
 }
 
 export function CursorIcon({ size = 14 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        d="M5 3l14 7.5-6.2 1.6L10 18.5z"
-        fill="currentColor"
-        stroke="currentColor"
-        strokeWidth="1.5"
-        strokeLinejoin="round"
-      />
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M5 3l14 7.5-6.2 1.6L10 18.5z" />
     </svg>
   );
 }
 
-export function LockIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
-      <rect x="5" y="11" width="14" height="9" rx="2" fill="none" stroke="currentColor" strokeWidth="1.8" />
-      <path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" strokeWidth="1.8" />
-    </svg>
-  );
-}
+export const LockIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" aria-hidden="true">
+    <rect x="5" y="11" width="14" height="9" rx="2" />
+    <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+  </svg>
+);
 
-export function PauseIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M9 6v12M15 6v12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-    </svg>
-  );
-}
+export const PauseIcon = () => (
+  <Line size={14} width={2.2}>
+    <path d="M9 6v12M15 6v12" />
+  </Line>
+);
 
-export function PlayIcon() {
-  return (
-    <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="m8 5 11 7-11 7Z" fill="currentColor" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" />
-    </svg>
-  );
-}
+export const PlayIcon = () => (
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <path d="M8 5l11 7-11 7z" />
+  </svg>
+);
 
-export function GearIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-      <circle cx="12" cy="12" r="3.2" fill="none" stroke="currentColor" strokeWidth="1.8" />
-      <path
-        d="M12 2.8l1.6 2.3 2.7-.7.7 2.7 2.6 1-.6 2.7 1.9 2-1.9 2 .6 2.7-2.6 1-.7 2.7-2.7-.7L12 21.2l-1.6-2.3-2.7.7-.7-2.7-2.6-1 .6-2.7-1.9-2 1.9-2-.6-2.7 2.6-1 .7-2.7 2.7.7z"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
+export const PlusIcon = () => (
+  <Line size={14} width={2.2}>
+    <path d="M12 5v14M5 12h14" />
+  </Line>
+);
 
-export function PlusIcon() {
-  return (
-    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M12 5v14M5 12h14" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-    </svg>
-  );
-}
+export const ChevronRightIcon = () => (
+  <Line size={13}>
+    <path d="m9 6 6 6-6 6" />
+  </Line>
+);
 
-/** 线条图标的统一外壳：24 网格、1.7 线宽、圆头圆角。 */
-function Line({ size = 16, children }: { size?: number; children: ReactNode }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.7"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {children}
-    </svg>
-  );
-}
-
-export const ChevronLeftIcon = () => (
-  <Line size={15}>
-    <path d="M14.5 6l-6 6 6 6" />
+export const ChevronDownIcon = () => (
+  <Line size={14}>
+    <path d="m6 9 6 6 6-6" />
   </Line>
 );
 
 export const WarnIcon = () => (
-  <Line size={16}>
+  <Line size={15} width={1.9}>
     <path d="M12 4.5l8.5 14.5h-17z" />
     <path d="M12 10.5v3.5M12 16.8v.2" />
   </Line>
 );
 
 export const CheckIcon = ({ size = 12 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <Line size={size} width={2.8}>
     <path d="M5 12.5l4.5 4.5L19 7.5" />
-  </svg>
-);
-
-export const AlertIcon = ({ size = 12 }: { size?: number }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true">
-    <path d="M12 6v7.5M12 18v.1" />
-  </svg>
+  </Line>
 );
 
 /** 接收（向下箭头落到底线）/ 发送（向上箭头离开底线）。 */
 export const TransferIcon = ({ incoming }: { incoming: boolean }) => (
-  <Line size={16}>
-    {incoming ? <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5" /> : <path d="M12 15V4M7.5 8.5L12 4l4.5 4.5" />}
-    <path d="M5 19.5h14" />
+  <Line size={14} width={1.9}>
+    {incoming ? <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14" /> : <path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 19.5h14" />}
   </Line>
 );
 
 export const CloseIcon = () => (
-  <Line size={14}>
+  <Line size={14} width={2}>
     <path d="M7 7l10 10M17 7L7 17" />
   </Line>
 );
@@ -210,90 +221,119 @@ export const FolderIcon = () => (
 );
 
 export const InfoIcon = () => (
-  <Line size={16}>
+  <Line size={15} width={1.9}>
     <circle cx="12" cy="12" r="8.5" />
     <path d="M12 11v5M12 7.8v.2" />
   </Line>
 );
 
-/** 设置页侧栏各分区的图标。 */
-export const SETTINGS_ICONS: Record<string, () => ReactNode> = {
-  general: () => (
-    <Line>
-      <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
-      <circle cx="15" cy="7" r="2" />
-      <circle cx="9" cy="17" r="2" />
-    </Line>
-  ),
-  permissions: () => (
-    <Line>
-      <path d="M12 3.5l7 2.8v5.2c0 4.3-3 7.6-7 9-4-1.4-7-4.7-7-9V6.3z" />
-      <path d="M9 12l2.2 2.2L15.5 10" />
-    </Line>
-  ),
-  crossing: () => (
-    <Line>
-      <rect x="2.5" y="5" width="8" height="11" rx="1.6" />
-      <rect x="13.5" y="5" width="8" height="11" rx="1.6" />
-      <path d="M8 20h8M10.5 10.5h3" />
-    </Line>
-  ),
-  hotkeys: () => (
-    <Line>
-      <rect x="2.5" y="6" width="19" height="12" rx="2.2" />
-      <path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14h9" />
-    </Line>
-  ),
-  clipboard: () => (
-    <Line>
-      <rect x="5.5" y="4.5" width="13" height="16" rx="2" />
-      <path d="M9.5 4.5V3.8c0-.7.5-1.3 1.2-1.3h2.6c.7 0 1.2.6 1.2 1.3v.7M9 11h6M9 15h4" />
-    </Line>
-  ),
-  updates: () => (
-    <Line>
-      <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3" />
-      <path d="M19.5 4.5v4h-4" />
-    </Line>
-  ),
-  about: () => (
-    <Line>
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="M12 11v5M12 7.8v.2" />
-    </Line>
-  ),
-};
+export const WakeIcon = () => (
+  <Line size={14} width={1.9}>
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 3v2M12 19v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M3 12h2M19 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+  </Line>
+);
+
+export const ShieldIcon = () => (
+  <Line size={15}>
+    <path d="M12 3.5l7 2.8v5.2c0 4.3-3 7.6-7 9-4-1.4-7-4.7-7-9V6.3z" />
+    <path d="M9 12l2.2 2.2L15.5 10" />
+  </Line>
+);
+
+export const ClipboardIcon = () => (
+  <Line>
+    <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
+    <rect x="9" y="3" width="6" height="4" rx="1.5" />
+    <path d="M9 12h6m-6 4h4" />
+  </Line>
+);
+
+export const EdgeIcon = () => (
+  <Line>
+    <path d="M12 5H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h7m4-12v10m3-8 2-2m-2 8 2 2m-2-5h3" />
+  </Line>
+);
+
+/** 导航栏四个页面的图标。 */
+export const LayoutIcon = ({ size = 18 }: { size?: number }) => (
+  <Line size={size}>
+    <rect x="2.5" y="4.5" width="9" height="11" rx="2" />
+    <rect x="13.5" y="6.5" width="8" height="9" rx="2" />
+    <path d="M5.5 19.5h3M16 19.5h3" />
+  </Line>
+);
+
+export const TransfersIcon = () => (
+  <Line size={18}>
+    <path d="M7 16V4m0 0L3.5 7.5M7 4l3.5 3.5" />
+    <path d="M17 8v12m0 0l3.5-3.5M17 20l-3.5-3.5" />
+  </Line>
+);
+
+export const KeyboardIcon = () => (
+  <Line size={18}>
+    <rect x="2.5" y="5.5" width="19" height="13" rx="2.5" />
+    <path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14.5h9" />
+  </Line>
+);
+
+export const SettingsIcon = () => (
+  <Line size={18}>
+    <circle cx="12" cy="12" r="3" />
+    <path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6" />
+  </Line>
+);
 
 export function Logo({ size = 26 }: { size?: number }) {
-  return <img className="logo" src={logoUrl} width={size} height={size} alt="" draggable={false} />;
+  return <img className="fa-logo" src={logoUrl} width={size} height={size} alt="" draggable={false} />;
 }
 
-export function Toggle({
-  checked,
-  onChange,
-  label,
-  disabled,
-}: {
-  checked: boolean;
-  onChange: (v: boolean) => void;
-  label: string;
-  disabled?: boolean;
-}) {
+// ==================== 控件（Radix 组件 + 流界的样式） ====================
+
+/** 一个键帽。 */
+export function Kbd({ children }: { children: ReactNode }) {
+  return <kbd className="fa-kbd">{children}</kbd>;
+}
+
+/** 「正在查找」的小圆点，出现时向外扩两圈。 */
+export function Radar() {
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
-      disabled={disabled}
-      className={`toggle ${checked ? "on" : ""}`}
-      onClick={() => onChange(!checked)}
-    >
-      <span className="toggle-knob" />
-    </button>
+    <span className="fa-radar" aria-hidden="true">
+      <span />
+      <span />
+    </span>
   );
 }
 
+/**
+ * 悬停提示：包住一个元素，鼠标停一会儿就在它上方显示 `text`。没有 `text` 时只是原样渲染里面的元素。
+ * 外层要有 `Tooltip.Provider`（在 App 里）。
+ */
+export function Tip({ text, children }: { text?: string | null; children: ReactElement }) {
+  return (
+    <Tooltip.Root>
+      <Tooltip.Trigger asChild>{children}</Tooltip.Trigger>
+      {text && (
+        <Tooltip.Portal>
+          <Tooltip.Content className="fa-tooltip" sideOffset={6} collisionPadding={12}>
+            {text}
+          </Tooltip.Content>
+        </Tooltip.Portal>
+      )}
+    </Tooltip.Root>
+  );
+}
+
+export function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
+  return (
+    <Switch.Root checked={checked} onCheckedChange={onChange} aria-label={label} disabled={disabled} className={`fa-toggle ${checked ? "on" : ""}`}>
+      <Switch.Thumb className="fa-toggle-knob" />
+    </Switch.Root>
+  );
+}
+
+/** 分段选择：选中的那一格下面有一块底，换选项时滑过去。 */
 export function Segmented<T extends string>({
   value,
   options,
@@ -305,20 +345,117 @@ export function Segmented<T extends string>({
   onChange: (v: T) => void;
   label: string;
 }) {
+  const root = useRef<HTMLDivElement>(null);
+  const indicator = useRef<HTMLSpanElement>(null);
+
+  useLayoutEffect(() => {
+    const el = root.current;
+    const mark = indicator.current;
+    if (!el || !mark) return;
+    const place = () => {
+      const on = el.querySelector<HTMLElement>('[data-state="checked"]');
+      if (!on) {
+        delete el.dataset.hasIndicator;
+        return;
+      }
+      Object.assign(mark.style, { transform: `translate(${on.offsetLeft}px, ${on.offsetTop}px)`, width: `${on.offsetWidth}px`, height: `${on.offsetHeight}px` });
+      el.dataset.hasIndicator = "";
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [value, options.length]);
+
+  // 第一次摆好位置之后才开过渡，否则刚显示时那块底会从左上角滑过来。
+  useEffect(() => {
+    if (root.current) root.current.dataset.animated = "";
+  }, []);
+
   return (
-    <div className="segmented" role="radiogroup" aria-label={label}>
+    <RadioGroup.Root ref={root} className="fa-segments" aria-label={label} orientation="horizontal" value={value} onValueChange={(v) => onChange(v as T)}>
+      <span ref={indicator} className="fa-radio-indicator" aria-hidden="true" />
       {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          role="radio"
-          aria-checked={value === o.value}
-          className={value === o.value ? "on" : ""}
-          onClick={() => onChange(o.value)}
-        >
+        <RadioGroup.Item key={o.value} value={o.value} className="fa-radio-segment">
           {o.label}
-        </button>
+        </RadioGroup.Item>
       ))}
-    </div>
+    </RadioGroup.Root>
+  );
+}
+
+export interface SelectOption<T extends string> {
+  value: T;
+  label: string;
+  /** 给了就把选项写成「按住 <键帽>」。 */
+  hold?: string;
+}
+
+/** 下拉选择。菜单贴着按钮的右边展开，下面放不下就朝上。 */
+export function Select<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+  labelledBy,
+  id,
+  style,
+}: {
+  value: T;
+  options: SelectOption<T>[];
+  onChange: (v: T) => void;
+  label?: string;
+  labelledBy?: string;
+  id?: string;
+  style?: CSSProperties;
+}) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  return (
+    <RadixSelect.Root
+      value={value}
+      onValueChange={(v) => {
+        onChange(v as T);
+        motion(
+          trigger.current,
+          [
+            { backgroundColor: "var(--fa-accent-soft)", borderColor: "var(--fa-accent)" },
+            { backgroundColor: "var(--fa-surface)", borderColor: "var(--fa-line-strong)" },
+          ],
+          235,
+        );
+      }}
+    >
+      <RadixSelect.Trigger ref={trigger} id={id} className="fa-select-trigger" style={style} aria-label={label} aria-labelledby={labelledBy}>
+        <RadixSelect.Value placeholder="未选择">{options.find((o) => o.value === value)?.label}</RadixSelect.Value>
+        <RadixSelect.Icon className="fa-select-chevron">
+          <ChevronDownIcon />
+        </RadixSelect.Icon>
+      </RadixSelect.Trigger>
+      <RadixSelect.Portal>
+        <RadixSelect.Content className="fa-select-menu" position="popper" align="end" sideOffset={7} collisionPadding={12} aria-label={label}>
+          <RadixSelect.Viewport className="fa-select-menu-items">
+            {options
+              // Radix 不接受空字符串当选项的值。
+              .filter((o) => o.value !== "")
+              .map((o) => (
+                <RadixSelect.Item key={o.value} value={o.value} textValue={o.hold ?? o.label} className="fa-select-menu-item">
+                  <RadixSelect.ItemText>
+                    {o.hold ? (
+                      <span className="fa-select-option-key">
+                        按住 <kbd>{o.hold}</kbd>
+                      </span>
+                    ) : (
+                      o.label
+                    )}
+                  </RadixSelect.ItemText>
+                  <RadixSelect.ItemIndicator className="fa-select-check">
+                    <CheckIcon size={15} />
+                  </RadixSelect.ItemIndicator>
+                </RadixSelect.Item>
+              ))}
+          </RadixSelect.Viewport>
+        </RadixSelect.Content>
+      </RadixSelect.Portal>
+    </RadixSelect.Root>
   );
 }
