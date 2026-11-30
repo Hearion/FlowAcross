@@ -37,6 +37,14 @@ const ACK_TIMEOUT: Duration = Duration::from_millis(1500);
 /// 对方停手这么久之后，本机的人照常可以把键鼠推过去。
 const TAKEOVER_GUARD: Duration = Duration::from_millis(300);
 
+/// 键鼠刚从屏幕边切过去（或切回来）之后这么久之内，不再从屏幕边切回刚离开的那一侧。
+///
+/// 切换的一瞬间光标正贴着两台电脑相接的那条边，这时只要冒出一点反方向的位移就又切回去，
+/// 手还在往原方向推，马上再切过来（日志里"键鼠回到本机"后 2～40 毫秒就"键鼠切到远端"，
+/// 0.0 秒后又回来）。来回这一下让离开的那块屏幕也闪一道浮光，键鼠来到本机时该做的事（取文件）
+/// 也多做一遍。人不可能在这么短的时间里真的掉头，快捷键和托盘里的切换不受影响。
+const BOUNCE_GUARD: Duration = Duration::from_millis(150);
+
 /// 控制器通知引擎的事件。
 #[derive(Debug, Clone, PartialEq)]
 pub enum ControlEvent {
@@ -123,6 +131,9 @@ pub struct Controller {
     /// 最近一次有别的设备的键鼠输入注入到本机的时间（见 [`TAKEOVER_GUARD`]）；对方离开后清掉。
     remote_input_at: Option<Instant>,
     takeover_guard: Duration,
+    /// 最近一次键鼠换地方（切到远端或回到本机）的时间，见 [`BOUNCE_GUARD`]。
+    switched_at: Option<Instant>,
+    bounce_guard: Duration,
 }
 
 /// 查询本机大写锁定是否打开；查不到时返回 `None`。
@@ -202,6 +213,8 @@ impl Controller {
             mods_down: HashSet::new(),
             remote_input_at: None,
             takeover_guard: TAKEOVER_GUARD,
+            switched_at: None,
+            bounce_guard: BOUNCE_GUARD,
         }
     }
 
@@ -220,6 +233,12 @@ impl Controller {
     fn remote_input_active(&self) -> bool {
         self.remote_input_at
             .is_some_and(|t| t.elapsed() < self.takeover_guard)
+    }
+
+    /// 键鼠刚换过地方，这时从屏幕边"推回去"的位移不算数（见 [`BOUNCE_GUARD`]）。
+    fn just_switched(&self) -> bool {
+        self.switched_at
+            .is_some_and(|t| t.elapsed() < self.bounce_guard)
     }
 
     /// 让控制器在开始控制远端时查一下本机的大写锁定状态并告诉对方。
@@ -447,7 +466,7 @@ impl Controller {
             return;
         }
         // 别的设备的键鼠正在操作本机：这时本机冒出来的位移不算"推出边缘"，否则两边会互相接管。
-        if self.remote_input_active() {
+        if self.remote_input_active() || self.just_switched() {
             self.switcher.reset();
             return;
         }
@@ -500,6 +519,11 @@ impl Controller {
             });
         }
         if let Decision::Switch(c) = self.switcher.update(contact.as_ref(), held, now) {
+            // 刚从本机切过来就被推回本机：不算，光标留在远端这条边上。
+            if c.display.device == self.local && self.just_switched() {
+                self.switcher.reset();
+                return;
+            }
             self.switch_to(c, None);
         }
     }
@@ -549,6 +573,7 @@ impl Controller {
             let _ = tx.send(caps_message(on));
         }
         info!(device = %target.device.short(), "键鼠切到远端");
+        self.switched_at = Some(Instant::now());
         self.router.enter_remote();
         self.switcher.reset();
         self.active = Some(Active {
@@ -593,6 +618,7 @@ impl Controller {
         let restore = at.or(self.return_to).map(|p| (p.x - ox, p.y - oy));
         (self.cursor)(false, restore);
         info!("键鼠回到本机");
+        self.switched_at = Some(Instant::now());
         let _ = self.events.send(ControlEvent::Changed);
     }
 
@@ -782,6 +808,8 @@ mod tests {
         );
         let (pc_tx, pc_rx) = mpsc::unbounded_channel();
         ctl.configure(config(policy, pc_tx.clone(), true));
+        // 测试里切过去马上切回来是常事：防回弹的保护默认关掉，专门的测试里再打开。
+        ctl.bounce_guard = Duration::ZERO;
         Rig {
             ctl,
             pc_rx,
@@ -885,6 +913,30 @@ mod tests {
             Ok(ControlEvent::Returned(p)) => assert_eq!((p.x - 100.0, p.y), (x, y)),
             other => panic!("期望 Returned，实际 {other:?}"),
         }
+    }
+
+    #[test]
+    fn a_stray_move_right_after_switching_does_not_bounce_back() {
+        let mut r = rig(SwitchPolicy::default());
+        r.ctl.bounce_guard = Duration::from_millis(40);
+        // 推到 PC 上，紧接着冒出一次往回的位移：不切回本机，光标留在 PC 的左边缘。
+        r.ctl.handle(mv(1439.0, 400.0, 5.0, 0.0));
+        assert_eq!(r.ctl.active_device(), Some(&dev("p")));
+        r.ctl.handle(mv(1439.0, 400.0, -30.0, 0.0));
+        assert_eq!(r.ctl.active_device(), Some(&dev("p")));
+        // 过了这一小会儿，往回推照常回到本机。
+        std::thread::sleep(Duration::from_millis(60));
+        r.ctl.handle(mv(1439.0, 400.0, -30.0, 0.0));
+        assert_eq!(r.ctl.active_device(), None);
+        // 刚回到本机，紧接着冒出一次朝 PC 的位移：不再切过去。
+        r.ctl.handle(mv(1439.0, 400.0, 5.0, 0.0));
+        assert_eq!(r.ctl.active_device(), None);
+        std::thread::sleep(Duration::from_millis(60));
+        r.ctl.handle(mv(1439.0, 400.0, 5.0, 0.0));
+        assert_eq!(r.ctl.active_device(), Some(&dev("p")));
+        // 快捷键切换不受这段保护影响。
+        assert!(r.ctl.switch_to_device(&dev("m")));
+        assert_eq!(r.ctl.active_device(), None);
     }
 
     #[test]
