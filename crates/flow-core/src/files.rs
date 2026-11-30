@@ -424,9 +424,84 @@ impl OfferBook {
     }
 }
 
+/// 限速时一块最少这么大：再小的话每块的消息头和系统调用占比太高。
+const MIN_PACED_CHUNK: usize = 8 * 1024;
+
+/// 限速为每秒 `rate` 字节（0 为不限速）时，发送方一块发多少字节：大约 1/20 秒的量。
+/// 整块 256 KB 一次发出去，在窄带宽上本身就会堵住键鼠一下，限速要切小了匀着发才有用。
+pub fn paced_chunk(rate: u64) -> usize {
+    if rate == 0 {
+        return CHUNK_SIZE;
+    }
+    usize::try_from(rate / 20)
+        .unwrap_or(CHUNK_SIZE)
+        .clamp(MIN_PACED_CHUNK, CHUNK_SIZE)
+}
+
+/// 文件传输限速：每处理一块数据问一次"接下来该等多久"。
+///
+/// 收发两端各用一个：发送方发之前等，接收方收到之后等（它读得慢，QUIC 的流量控制会让对方
+/// 也慢下来），所以两台电脑里任何一台设了限速都管用，都设了取小的。
+#[derive(Debug, Default)]
+pub struct Pacer {
+    /// 按限速算，下一块最早什么时候可以处理（微秒，和 `now_ms` 同一个起点）。
+    next_us: u64,
+}
+
+impl Pacer {
+    /// 刚处理了 `bytes` 字节，限速为每秒 `rate` 字节（0 为不限速，可以中途改）。
+    /// 返回处理下一块之前要等的毫秒数。空闲时不攒额度：停了一阵之后不会突然猛发一段。
+    pub fn after(&mut self, bytes: usize, rate: u64, now_ms: u64) -> u64 {
+        let now_us = now_ms.saturating_mul(1000);
+        if rate == 0 {
+            self.next_us = now_us;
+            return 0;
+        }
+        let cost_us = (bytes as u64).saturating_mul(1_000_000) / rate;
+        self.next_us = self.next_us.max(now_us).saturating_add(cost_us);
+        (self.next_us - now_us) / 1000
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pacer_holds_the_average_rate_and_does_not_bank_idle_time() {
+        // 每秒 1 MB，一块 64 KB：每块 62.5 毫秒。
+        let rate = 1024 * 1024;
+        let mut p = Pacer::default();
+        let mut now = 0;
+        for _ in 0..16 {
+            now += p.after(64 * 1024, rate, now);
+        }
+        // 16 块正好 1 MB：用时 1 秒（毫秒取整的误差不累积）。
+        assert!((999..=1000).contains(&now), "{now}");
+        // 停了 10 秒再发：只按这一块算，不把空闲的时间当额度连发。
+        assert_eq!(p.after(64 * 1024, rate, now + 10_000), 62);
+        // 很小的块在很高的限速下也不会被取整成"不用等"。
+        let mut p = Pacer::default();
+        let mut now = 0;
+        for _ in 0..1000 {
+            now += p.after(8 * 1024, 20 * 1024 * 1024, now);
+        }
+        assert!((380..=400).contains(&now), "{now}");
+        // 不限速：不等；中途改成限速后从当时算起。
+        let mut p = Pacer::default();
+        assert_eq!(p.after(CHUNK_SIZE, 0, 5_000), 0);
+        assert_eq!(p.after(1024 * 1024, rate, 5_000), 1000);
+    }
+
+    #[test]
+    fn limited_transfers_use_smaller_chunks() {
+        assert_eq!(paced_chunk(0), CHUNK_SIZE);
+        // 约 1/20 秒的量。
+        assert_eq!(paced_chunk(1024 * 1024), 1024 * 1024 / 20);
+        // 不会小到不像话，也不会超过协议允许的一块。
+        assert_eq!(paced_chunk(1024), MIN_PACED_CHUNK);
+        assert_eq!(paced_chunk(u64::MAX), CHUNK_SIZE);
+    }
 
     #[test]
     fn names_that_sanitize_to_nothing_get_a_placeholder() {

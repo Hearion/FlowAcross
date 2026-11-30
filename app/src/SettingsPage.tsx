@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api } from "./api";
 import { PermissionList } from "./Dialogs";
 import { HotkeySettings } from "./HotkeySettings";
-import { AutoLockSetting, ClipboardSetting, CrossScreenSettings, WinKeysSetting, useDeviceNameInput } from "./SettingsControls";
+import { AutoLockSetting, ClipboardSetting, CrossScreenSettings, TransferLimitSetting, WinKeysSetting, useDeviceNameInput } from "./SettingsControls";
 import type { Settings, StateView } from "./types";
 import { ChevronLeftIcon, Logo, SETTINGS_ICONS, Toggle } from "./ui";
 import { ProgressBar, installNote, type Updater } from "./Updater";
@@ -150,6 +150,9 @@ export function SettingsPage({ state, updater, section, onSection, onClose, onEr
           <Section title="剪贴板" desc="内容通过加密连接直接在电脑之间传输，不经过任何服务器。">
             <Panel>
               <ClipboardSetting settings={state.settings} update={update} />
+              {state.settings.clipboard && state.settings.clipboard_files && (
+                <TransferLimitSetting settings={state.settings} update={update} />
+              )}
               <div className="setting inline">
                 <div className="setting-text">
                   <span>收到的文件</span>

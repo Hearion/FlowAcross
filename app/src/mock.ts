@@ -36,6 +36,7 @@ export function createMock(): Api {
       auto_lock_fullscreen: false,
       auto_lock_apps: [],
       menu_bar_latency: false,
+      transfer_limit_kb: 0,
     },
     locked: false,
     auto_lock: null,

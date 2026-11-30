@@ -360,6 +360,9 @@ pub struct PermissionView {
 pub enum EngineEvent {
     State(Box<StateView>),
     Notice(String),
+    /// 值得用系统通知说一声的事（收到了文件或图片）：流界常年藏在托盘里，界面里的提示看不到。
+    /// 同一句话也会作为 `Notice` 发一遍。
+    SystemNotice(String),
     /// 只有传输进度变了：单独推传输列表，不用每秒好几次重建并序列化整份状态。
     Transfers(Vec<TransferView>),
 }
@@ -4023,6 +4026,11 @@ impl Engine {
         self.inner.started.elapsed().as_millis() as u64
     }
 
+    /// 文件传输现在的限速（字节每秒，0 为不限速）。
+    fn transfer_limit(&self) -> u64 {
+        self.lock().config.settings.transfer_limit()
+    }
+
     /// 传输进度变化：最多每 [`PROGRESS_EMIT`] 推送一次。
     fn progress(&self) {
         let due = {
@@ -4294,10 +4302,10 @@ impl Engine {
                 transfer::receive(
                     &mut tx,
                     &mut rx,
-                    offer.id,
-                    offer.bytes,
+                    &offer,
                     &root,
                     &ticket,
+                    || engine.transfer_limit(),
                     || engine.progress(),
                 )
                 .await
@@ -4335,7 +4343,7 @@ impl Engine {
                     .expect("files")
                     .transfers
                     .finish(id, Ok(pasted));
-                self.notice(match (offer.image, pasted) {
+                let msg = match (offer.image, pasted) {
                     (true, true) => format!("已收到「{name}」复制的图片，可以直接粘贴。"),
                     (true, false) => {
                         format!("已收到「{name}」复制的图片，保存在下载文件夹的「流界」里。")
@@ -4344,7 +4352,9 @@ impl Engine {
                     (false, false) => {
                         format!("已收到「{name}」的「{label}」，保存在下载文件夹的「流界」里。")
                     }
-                });
+                };
+                (self.inner.notify)(EngineEvent::SystemNotice(msg.clone()));
+                self.notice(msg);
             }
             Err(e) => {
                 warn!(error = %e, "接收文件失败");
@@ -4467,7 +4477,14 @@ impl Engine {
         };
         info!(device = %short(&peer), files = offer.files, bytes = offer.bytes, "开始发送文件");
         self.emit_view();
-        let result = transfer::send(&mut tx, paths, &ticket, || self.progress()).await;
+        let result = transfer::send(
+            &mut tx,
+            paths,
+            &ticket,
+            || self.transfer_limit(),
+            || self.progress(),
+        )
+        .await;
         match &result {
             Ok(()) => info!(device = %short(&peer), "文件发送完成"),
             Err(e) if e == transfer::CANCELED => tx.reset(),
@@ -6310,6 +6327,43 @@ mod tests {
     }
 
     /// 接收方取消：两边都停下，不留下半个文件。
+    /// 限速在收发两端都管用：发送方设了就匀着发，接收方设了就慢慢读、让对方等。
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn transfer_speed_limit_applies_on_either_side() {
+        let (a, b) = paired("limit-a", "limit-b").await;
+        let src = a.dir.join("src");
+        std::fs::create_dir_all(&src).unwrap();
+        // 384 KB，限速 512 KB/s：至少 0.75 秒；不限速时是几毫秒的事。
+        let limit = |e: &Engine, kb: u32| {
+            let mut s = e.settings();
+            s.transfer_limit_kb = kb;
+            e.update_settings(s);
+        };
+        for (round, sender_kb, receiver_kb) in [(1u8, 512, 0), (2, 0, 512)] {
+            limit(&a.engine, sender_kb);
+            limit(&b.engine, receiver_kb);
+            let file = src.join(format!("限速{round}.bin"));
+            std::fs::write(&file, vec![round; 384 * 1024]).unwrap();
+            let epoch = a.engine.clipboard_epoch();
+            a.engine.clone().offer_files(vec![file], epoch, false).await;
+            wait_for("B 收到清单", || b.engine.view().file_offer.is_some()).await;
+            let started = Instant::now();
+            b.engine.accept_files();
+            wait_for("B 收完", || {
+                latest_transfer(&b.engine)
+                    .is_some_and(|t| t.status == TransferStatus::Done && t.done == 384 * 1024)
+            })
+            .await;
+            let took = started.elapsed();
+            assert!(
+                took >= Duration::from_millis(600),
+                "第 {round} 轮只用了 {took:?}，限速没起作用"
+            );
+            let got = b.dir.join("received").join(format!("限速{round}.bin"));
+            assert_eq!(std::fs::read(got).unwrap(), vec![round; 384 * 1024]);
+        }
+    }
+
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     async fn receiver_can_cancel_transfer() {
         let (a, b) = paired("a6", "b6").await;

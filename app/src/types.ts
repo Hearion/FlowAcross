@@ -141,6 +141,8 @@ export interface Settings {
   auto_lock_apps: string[];
   /** Mac 菜单栏的流界图标按到当前那台电脑的延迟变色。 */
   menu_bar_latency: boolean;
+  /** 文件和图片传输的限速，KB/s；0 为不限速。 */
+  transfer_limit_kb: number;
 }
 
 /** 一组按键（flow-core hotkeys::KeyCombo）：`mods` 是修饰键位掩码（见 keys.ts 的 MOD），`key` 是 HID 键码。 */

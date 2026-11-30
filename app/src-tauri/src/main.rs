@@ -267,6 +267,7 @@ fn main() {
                 .build(),
         )
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_notification::init())
         .manage(updater::PendingUpdate::default())
         .setup(|app| {
             let profile = debug_profile();
@@ -398,6 +399,24 @@ fn main() {
                 }
                 EngineEvent::Notice(msg) => {
                     let _ = handle.emit("notice", msg);
+                }
+                EngineEvent::SystemNotice(msg) => {
+                    // 流界的窗口正在前台时，界面里的提示已经看得到，不再弹系统通知。
+                    let focused = handle
+                        .get_webview_window("main")
+                        .is_some_and(|w| w.is_focused().unwrap_or(false));
+                    if !focused {
+                        use tauri_plugin_notification::NotificationExt;
+                        if let Err(e) = handle
+                            .notification()
+                            .builder()
+                            .title("流界")
+                            .body(msg)
+                            .show()
+                        {
+                            tracing::debug!(error = %e, "发系统通知失败");
+                        }
+                    }
                 }
                 EngineEvent::Transfers(list) => {
                     let _ = handle.emit("transfers", list);

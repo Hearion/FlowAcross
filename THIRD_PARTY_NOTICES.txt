@@ -1283,6 +1283,11 @@ Source: https://github.com/Ralith/lru-slab
   LICENSE-MIT -> c9cf4d18fd9d2ab3fb30d39facfe8cff8ff8354950e2de5c864707e6c80a2764
   LICENSE-ZLIB -> cebce11166dcba4336442c8d748df16c004b436c49b40b30721e59f221bae058
 
+cargo: mac-notification-sys 0.6.15
+License: MIT/Apache-2.0
+Source: https://github.com/h4llow3En/mac-notification-sys
+  https://raw.githubusercontent.com/h4llow3En/mac-notification-sys/deb559683962d314a7693478476bf8d052efa84e/LICENSE-MIT -> aaa8adb05e2534a9a81b2bd6de53ac2497c5ce6e43a08a3ebb5c60b5a365d053
+
 cargo: markup5ever 0.39.0
 License: MIT OR Apache-2.0
 Source: https://github.com/servo/html5ever
@@ -1396,6 +1401,12 @@ cargo: nom 7.1.3
 License: MIT
 Source: https://github.com/Geal/nom
   LICENSE -> e9f8a16f9ed6671fc411c5eb0d6c663b2da3d5ba0a4591ef0409688842903397
+
+cargo: notify-rust 4.19.0
+License: MIT OR Apache-2.0
+Source: https://github.com/hoodie/notify-rust
+  LICENSE-Apache -> 6dc0e068dcf3a5bc8e054205b85b7720e1d49265bbc64bf515d2cf79197df69a
+  LICENSE-MIT -> cf99298333185a1f268bde459e09bf1d6dc1028e0950ed0d87aeea5409c85a73
 
 cargo: nu-ansi-term 0.50.3
 License: MIT
@@ -2384,6 +2395,13 @@ Source: https://github.com/tauri-apps/plugins-workspace
   LICENSE_APACHE-2.0 -> 4bf96504d6e83ce5c6fc7167f1795d9ceaa68e70ab86bc5d08ab93184262bbbe
   LICENSE_MIT -> 89ff9689dcf9dd53968785d05a26f7898bb169dbfcada8d032b3e68cf0d55607
 
+cargo: tauri-plugin-notification 2.8.1
+License: Apache-2.0 OR MIT
+Source: https://github.com/tauri-apps/plugins-workspace
+  LICENSE.spdx -> eb8a6c84630461b352badcab1dbe5d0168c56d377358b2b8c86b51003272d5ef
+  LICENSE_APACHE-2.0 -> 4bf96504d6e83ce5c6fc7167f1795d9ceaa68e70ab86bc5d08ab93184262bbbe
+  LICENSE_MIT -> 89ff9689dcf9dd53968785d05a26f7898bb169dbfcada8d032b3e68cf0d55607
+
 cargo: tauri-plugin-single-instance 2.5.4
 License: Apache-2.0 OR MIT
 Source: https://github.com/tauri-apps/plugins-workspace
@@ -2425,6 +2443,13 @@ cargo: tauri-winres 0.3.7
 License: MIT
 Source: https://github.com/tauri-apps/winres
   LICENSE -> a2c382fbddcc15f830951f668ccf30a97eb340f89d2bae6a5ef283ef61c2ac7b
+
+cargo: tauri-winrt-notification 0.8.1
+License: MIT OR Apache-2.0
+Source: https://github.com/tauri-apps/winrt-notification
+  LICENSE.spdx -> c801c521ff39a5d63c02fdfdcf8e8eff20af237da14847545748cc6d1b2664fa
+  LICENSE_APACHE-2.0 -> 4bf96504d6e83ce5c6fc7167f1795d9ceaa68e70ab86bc5d08ab93184262bbbe
+  LICENSE_MIT -> 89ff9689dcf9dd53968785d05a26f7898bb169dbfcada8d032b3e68cf0d55607
 
 cargo: tauri 2.12.5
 License: Apache-2.0 OR MIT
@@ -3219,12 +3244,27 @@ License: MIT
 Source: https://github.com/z-galaxy/zbus/
   LICENSE -> a0e7d0739e030804991c24558d6630ab5c4d8782f91073e5b5f8d317b03568cd
 
+cargo: zbus_macros 6.5.0
+License: MIT
+Source: https://github.com/z-galaxy/zbus/
+  LICENSE -> a0e7d0739e030804991c24558d6630ab5c4d8782f91073e5b5f8d317b03568cd
+
 cargo: zbus_names 4.3.5
 License: MIT
 Source: https://github.com/z-galaxy/zbus/
   LICENSE -> a0e7d0739e030804991c24558d6630ab5c4d8782f91073e5b5f8d317b03568cd
 
+cargo: zbus_utils 6.1.0
+License: MIT
+Source: https://github.com/z-galaxy/zbus/
+  LICENSE -> a0e7d0739e030804991c24558d6630ab5c4d8782f91073e5b5f8d317b03568cd
+
 cargo: zbus 5.19.0
+License: MIT
+Source: https://github.com/z-galaxy/zbus/
+  LICENSE -> a0e7d0739e030804991c24558d6630ab5c4d8782f91073e5b5f8d317b03568cd
+
+cargo: zbus 6.3.0
 License: MIT
 Source: https://github.com/z-galaxy/zbus/
   LICENSE -> a0e7d0739e030804991c24558d6630ab5c4d8782f91073e5b5f8d317b03568cd
@@ -3299,6 +3339,11 @@ cargo: zmij 1.0.23
 License: MIT
 Source: https://github.com/dtolnay/zmij
   LICENSE-MIT -> 30fefc3a7d6a0041541858293bcbea2dde4caa4c0a5802f996a7f7e8c0085652
+
+cargo: zruntime 0.2.4
+License: MIT
+Source: https://github.com/z-galaxy/zruntime
+  LICENSE -> 23671245a8530ffd043e0d0593f421c93c2eec74de28cb6d4a7fa4ce08d41017
 
 cargo: zvariant_derive 5.15.1
 License: MIT
@@ -5402,6 +5447,41 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+========================================================================
+Notice SHA256: 23671245a8530ffd043e0d0593f421c93c2eec74de28cb6d4a7fa4ce08d41017
+========================================================================
+Copyright (c) 2026 Zeeshan Ali Khan & zruntime contributors
+
+Permission is hereby granted, free of charge, to any
+person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the
+Software without restriction, including without
+limitation the rights to use, copy, modify, merge,
+publish, distribute, sublicense, and/or sell copies of
+the Software, and to permit persons to whom the Software
+is furnished to do so, subject to the following
+conditions:
+
+The above copyright notice and this permission notice
+shall be included in all copies or substantial portions
+of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
+ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT
+SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR
+IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.
+
+The broadcast channel (`src/broadcast.rs`), its tests (`src/tests/broadcast.rs`) and its
+benchmark (`benches/broadcast.rs`) come from the async-broadcast crate
+(https://github.com/smol-rs/async-broadcast), under the license above and this notice:
+
+Copyright (c) 2020 Yoshua Wuyts, Stjepan Glavina & Zeeshan Ali Khan
 
 ========================================================================
 Notice SHA256: 23c3dce12b908f6f44f977b861bc8c40937d157c45dca8e29116ee228dd33d77
@@ -16209,6 +16289,31 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ========================================================================
+Notice SHA256: aaa8adb05e2534a9a81b2bd6de53ac2497c5ce6e43a08a3ebb5c60b5a365d053
+========================================================================
+MIT License
+
+Copyright (c) 2017 Felix Döring
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+========================================================================
 Notice SHA256: aaac889d0a4a18753c87911502e36f2e04185d0c8bab33b42895c8bcc2570cfd
 ========================================================================
 Copyright (c) 2017 tokio-jsonrpc developers
@@ -18318,6 +18423,29 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
   defined by the Mozilla Public License, v. 2.0.
 
 ========================================================================
+Notice SHA256: c801c521ff39a5d63c02fdfdcf8e8eff20af237da14847545748cc6d1b2664fa
+========================================================================
+SPDXVersion: SPDX-2.1
+DataLicense: CC0-1.0
+PackageName: winrt-notification
+DataFormat: SPDXRef-1
+PackageSupplier: Organization: The Tauri Programme in the Commons Conservancy
+PackageHomePage: https://tauri.app
+PackageLicenseDeclared: Apache-2.0
+PackageLicenseDeclared: MIT
+PackageCopyrightText: 2022-2022, The Tauri Programme in the Commons Conservancy
+PackageSummary: <text>An incomplete wrapper over the WinRT toast api.
+                </text>
+PackageComment: <text>The package includes the following libraries; see
+Relationship information.
+                </text>
+Created: 2019-05-20T09:00:00Z
+PackageDownloadLocation: git://github.com/tauri-apps/winrt-notification
+PackageDownloadLocation: git+https://github.com/tauri-apps/winrt-notification.git
+PackageDownloadLocation: git+ssh://github.com/tauri-apps/winrt-notification.git
+Creator: Person: Daniel Thompson-Yvetot
+
+========================================================================
 Notice SHA256: c804065b0956d00a65ce119456ec48ee456f5446b904b07ee85225ba5a88ce41
 ========================================================================
 Copyright (c) 2014 Carl Lerche and other MIO contributors
@@ -19085,6 +19213,31 @@ the following restrictions:
    misrepresented as being the original software.
 
 3. This notice may not be removed or altered from any source distribution.
+
+========================================================================
+Notice SHA256: cf99298333185a1f268bde459e09bf1d6dc1028e0950ed0d87aeea5409c85a73
+========================================================================
+MIT License
+
+Copyright (c) 2017 Hendrik Sollich
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 
 ========================================================================
 Notice SHA256: cf9b17822d1fcd4ff32ccbe14183386fb3adf6f2ff92dc184130823f7fc28173

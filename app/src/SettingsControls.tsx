@@ -51,6 +51,24 @@ function nearestWheelSpeed(percent: number): string {
   ).value;
 }
 
+/** 传输限速的档位，值是 KB/s，0 为不限速。 */
+const TRANSFER_LIMITS: { value: string; label: string }[] = [
+  { value: "0", label: "不限" },
+  { value: "512", label: "0.5" },
+  { value: "1024", label: "1" },
+  { value: "2048", label: "2" },
+  { value: "5120", label: "5" },
+  { value: "10240", label: "10" },
+];
+
+/** 配置文件里的值不在档位上时（手动改过），显示成最接近的一档；0 只对应「不限」。 */
+function nearestTransferLimit(kb: number): string {
+  if (!kb) return "0";
+  return TRANSFER_LIMITS.slice(1).reduce((best, o) =>
+    Math.abs(Number(o.value) - kb) < Math.abs(Number(best.value) - kb) ? o : best,
+  ).value;
+}
+
 interface Props {
   settings: Settings;
   update: (patch: Partial<Settings>) => void;
@@ -354,5 +372,23 @@ export function ClipboardSetting({ settings: s, update, title = false }: Props &
         />
       </div>
     </>
+  );
+}
+
+/** 文件和图片传输的限速。 */
+export function TransferLimitSetting({ settings: s, update }: Props) {
+  return (
+    <div className="setting">
+      <div className="setting-text">
+        <span>文件传输限速（MB/s）</span>
+        <small>{s.transfer_limit_kb ? "传文件时不超过这个速度，给键鼠留出带宽" : "传文件时鼠标发卡的话，选低一点"}</small>
+      </div>
+      <Segmented
+        label="文件传输限速"
+        value={nearestTransferLimit(s.transfer_limit_kb)}
+        options={TRANSFER_LIMITS}
+        onChange={(v) => update({ transfer_limit_kb: Number(v) })}
+      />
+    </div>
   );
 }

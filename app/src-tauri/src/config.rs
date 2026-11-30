@@ -84,16 +84,31 @@ pub struct Settings {
     /// 菜单栏的流界图标按到当前那台电脑的延迟变色（只有 macOS 有）；没连着、暂停共享时是默认颜色。
     /// 设置页和菜单栏的小菜单里都能开关。
     pub menu_bar_latency: bool,
+    /// 文件和图片传输的限速，KB/s，0 为不限速。带宽不够时传文件会挤占键鼠的数据，鼠标发卡。
+    /// 收发两端各按自己的设置限速，所以任何一台设了都管用，都设了取小的。
+    pub transfer_limit_kb: u32,
 }
 
 /// 滚轮速度的可调范围（百分比）。
 pub const WHEEL_SPEED_RANGE: std::ops::RangeInclusive<u32> = 25..=400;
+
+/// 文件传输限速的下限（KB/s）。
+pub const MIN_TRANSFER_LIMIT_KB: u32 = 64;
 
 impl Settings {
     /// 生效的滚轮速度：配置文件里的值收进可调范围。
     pub fn wheel_percent(&self) -> u32 {
         self.wheel_speed
             .clamp(*WHEEL_SPEED_RANGE.start(), *WHEEL_SPEED_RANGE.end())
+    }
+
+    /// 文件传输的限速，字节每秒；0 为不限速。配置文件里离谱的小值收到 [`MIN_TRANSFER_LIMIT_KB`]，
+    /// 否则一个文件要传到天荒地老，看起来像卡死。
+    pub fn transfer_limit(&self) -> u64 {
+        match self.transfer_limit_kb {
+            0 => 0,
+            kb => u64::from(kb.max(MIN_TRANSFER_LIMIT_KB)) * 1024,
+        }
     }
 
     /// 当前生效的 PC 键盘 → Mac 修饰键对应关系。
@@ -130,6 +145,7 @@ impl Default for Settings {
             auto_lock_fullscreen: false,
             auto_lock_apps: Vec::new(),
             menu_bar_latency: false,
+            transfer_limit_kb: 0,
         }
     }
 }
@@ -262,6 +278,19 @@ mod tests {
         assert_eq!(wild(0).wheel_percent(), 25);
         assert_eq!(wild(150).wheel_percent(), 150);
         assert_eq!(wild(100_000).wheel_percent(), 400);
+    }
+
+    #[test]
+    fn transfer_limit_defaults_to_unlimited_and_has_a_floor() {
+        // 旧版本的配置文件里没有这一项：不限速。
+        let old: Settings = serde_json::from_str(r#"{"dwell_ms": 300}"#).unwrap();
+        assert_eq!(old.transfer_limit(), 0);
+        let with = |kb| Settings {
+            transfer_limit_kb: kb,
+            ..Settings::default()
+        };
+        assert_eq!(with(2048).transfer_limit(), 2048 * 1024);
+        assert_eq!(with(1).transfer_limit(), 64 * 1024);
     }
 
     use super::*;

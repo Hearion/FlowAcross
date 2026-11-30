@@ -10,8 +10,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use flow_core::files::{
-    CHUNK_SIZE, FileOffer, Incoming, MAX_DEPTH, MAX_ENTRIES, MAX_LISTED, ReceiveStep, is_junk,
-    sanitize_component, unique_name,
+    CHUNK_SIZE, FileOffer, Incoming, MAX_DEPTH, MAX_ENTRIES, MAX_LISTED, Pacer, ReceiveStep,
+    is_junk, paced_chunk, sanitize_component, unique_name,
 };
 use flow_core::layout::DeviceId;
 use flow_core::protocol::Message;
@@ -184,12 +184,17 @@ fn net_text<E: std::fmt::Display>(e: E) -> String {
 
 /// 在传输流上发送 `roots`（已收到对方的 `FileRequest`）。返回前已发出 `FileEnd`，
 /// 出错时由调用方决定发 `FileError` 还是直接中止。
+///
+/// `limit`：现在的限速（字节每秒，0 为不限速）。每块问一次，传输中途改设置马上生效。
 pub async fn send(
     tx: &mut LinkSender,
     roots: Vec<PathBuf>,
     ticket: &Ticket,
+    limit: impl Fn() -> u64,
     on_progress: impl Fn(),
 ) -> Result<(), String> {
+    let started = tokio::time::Instant::now();
+    let mut pacer = Pacer::default();
     let entries = tokio::task::spawn_blocking(move || walk(&roots))
         .await
         .map_err(|e| e.to_string())??;
@@ -214,7 +219,8 @@ pub async fn send(
             .map_err(|err| io_text(&e.abs, &err))?;
         let mut left = e.size;
         while left > 0 {
-            let want = left.min(CHUNK_SIZE as u64) as usize;
+            let rate = limit();
+            let want = left.min(paced_chunk(rate) as u64) as usize;
             let Message::FileChunk(buf) = &mut chunk else {
                 unreachable!("chunk 始终是 FileChunk");
             };
@@ -239,6 +245,14 @@ pub async fn send(
             left -= n as u64;
             ticket.add(n);
             on_progress();
+            let wait = pacer.after(n, rate, started.elapsed().as_millis() as u64);
+            if wait > 0 {
+                tokio::select! {
+                    biased;
+                    _ = ticket.cancelled() => return Err(CANCELED.into()),
+                    _ = tokio::time::sleep(std::time::Duration::from_millis(wait)) => {}
+                }
+            }
         }
     }
     tokio::select! {
@@ -262,15 +276,16 @@ pub fn receive_limit(declared: u64) -> u64 {
         .saturating_add(64 * 1024 * 1024)
 }
 
-/// 请求编号为 `id` 的文件并收进 `root`。成功时返回移进 `root` 之后的顶层路径（重名时已改名）。
-/// `declared` 是清单里声明的总字节数，实际内容超过 [`receive_limit`] 就中止。
+/// 请求清单 `offer` 里的文件并收进 `root`。成功时返回移进 `root` 之后的顶层路径（重名时已改名）。
+/// 实际内容超过清单声明的总字节数太多（[`receive_limit`]）就中止。
+/// `limit`：现在的限速（字节每秒，0 为不限速），每块问一次。
 pub async fn receive(
     tx: &mut LinkSender,
     rx: &mut LinkReceiver,
-    id: u64,
-    declared: u64,
+    offer: &FileOffer,
     root: &Path,
     ticket: &Ticket,
+    limit: impl Fn() -> u64,
     on_progress: impl Fn(),
 ) -> Result<Vec<PathBuf>, String> {
     tokio::fs::create_dir_all(root)
@@ -280,11 +295,11 @@ pub async fn receive(
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or_default();
-    let staging = root.join(format!("{STAGING_PREFIX}{id}-{nonce}"));
+    let staging = root.join(format!("{STAGING_PREFIX}{}-{nonce}", offer.id));
     let result = tokio::select! {
         biased;
         _ = ticket.cancelled() => Err(CANCELED.into()),
-        r = receive_into(tx, rx, id, declared, &staging, ticket, &on_progress) => r,
+        r = receive_into(tx, rx, offer, &staging, ticket, &limit, &on_progress) => r,
     };
     let result = match result {
         Ok(tops) => finalize(&staging, root, &tops).await,
@@ -308,20 +323,22 @@ pub async fn receive(
 async fn receive_into(
     tx: &mut LinkSender,
     rx: &mut LinkReceiver,
-    id: u64,
-    declared: u64,
+    offer: &FileOffer,
     staging: &Path,
     ticket: &Ticket,
+    speed_limit: &impl Fn() -> u64,
     on_progress: &impl Fn(),
 ) -> Result<Vec<(String, bool)>, String> {
+    let started = tokio::time::Instant::now();
+    let mut pacer = Pacer::default();
     tokio::fs::create_dir_all(staging)
         .await
         .map_err(|e| io_text(staging, &e))?;
-    tx.send(&Message::FileRequest { id })
+    tx.send(&Message::FileRequest { id: offer.id })
         .await
         .map_err(net_text)?;
     let mut incoming = Incoming::default();
-    let limit = receive_limit(declared);
+    let limit = receive_limit(offer.bytes);
     let mut received: u64 = 0;
     // 顶层条目（名称，是否目录），按收到的顺序。
     let mut tops: Vec<(String, bool)> = Vec::new();
@@ -375,6 +392,15 @@ async fn receive_into(
                     file = None;
                 }
                 on_progress();
+                // 本机设了限速：读慢一点，对方发到流量控制的窗口满了就得等（取消由外层处理）。
+                let wait = pacer.after(
+                    data.len(),
+                    speed_limit(),
+                    started.elapsed().as_millis() as u64,
+                );
+                if wait > 0 {
+                    tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
+                }
             }
             ReceiveStep::Finished => return Ok(tops),
         }
