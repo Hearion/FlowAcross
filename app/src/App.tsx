@@ -3,12 +3,12 @@ import { Switch, Toast as RadixToast, Tooltip } from "radix-ui";
 import { api, inTauri } from "./api";
 import { AddDeviceDialog, ConfirmDialog, OS_TEXT, PERMISSION_TEXT, PairingDialog, ProblemNote } from "./Dialogs";
 import { HotkeysPage } from "./HotkeySettings";
-import { LayoutMap } from "./LayoutMap";
+import { LayoutMap, MAPPINGS } from "./LayoutMap";
 import { Onboarding } from "./Onboarding";
 import { HOLD_OPTIONS, useDeviceNameInput } from "./SettingsControls";
 import { SettingsPage, type SettingsSection } from "./SettingsPage";
 import { TransfersPage, formatBytes } from "./Transfers";
-import type { AuthKind, DeviceView, Settings, StateView } from "./types";
+import type { AuthKind, DeviceView, EdgeMapping, Settings, StateView } from "./types";
 import { UpdateBanner, useUpdater } from "./Updater";
 import {
   Appear,
@@ -27,6 +27,7 @@ import {
   PauseIcon,
   PlayIcon,
   PlusIcon,
+  PointerIcon,
   Select,
   Settled,
   SettingsIcon,
@@ -66,8 +67,13 @@ function deviceState(d: DeviceView) {
         {text}
       </span></Tip>
     );
-  const kind = d.paused ? "" : d.status === "connected" ? "connected" : d.status === "offline" ? "offline" : "";
-  return <span className={`fa-device-state ${kind}`}>{text}</span>;
+  if (d.status === "offline" && !d.paused)
+    return (
+      <Tip text={d.manual ? "多次连接没有成功，已停止自动连接。选中它再点「重新连接」" : "对方没开机或没打开流界，上线后会自动连上"}>
+        <span className={`fa-device-state ${d.manual ? "attention" : ""}`}>{text}</span>
+      </Tip>
+    );
+  return <span className={`fa-device-state ${!d.paused && d.status === "connected" ? "connected" : ""}`}>{text}</span>;
 }
 
 interface Toast {
@@ -149,7 +155,6 @@ export default function App() {
   const onlyLocal = state.devices.length === 1;
   const pairing = state.pairings[0];
   const pendingTransfers = state.transfers.filter((t) => t.status === "running").length + (state.file_offer ? 1 : 0);
-  const mapping = s.mapping === "Continuous" ? "严格对齐" : "按比例";
   const openSettings = (section: SettingsSection) => {
     setSettingsSection(section);
     setTab("settings");
@@ -158,10 +163,11 @@ export default function App() {
   const handleDrop = (device: string, dx: number, dy: number, snap: number) => {
     api.moveDevice(device, dx, dy, snap).catch((e) => toast(String(e)));
   };
-  const toggleMapping = () => {
-    const next = s.mapping === "Continuous" ? "Proportional" : "Continuous";
-    update({ mapping: next });
-    toast(`跨屏映射已切换为：${next === "Continuous" ? "严格对齐" : "按比例"}`);
+  const setMapping = (mapping: EdgeMapping) => {
+    if (mapping === s.mapping) return;
+    update({ mapping });
+    const picked = MAPPINGS.find((m) => m.value === mapping);
+    toast(`跨边方式改为「${picked?.label}」：${picked?.desc}`);
   };
 
   const statusLabel = { permission: "需要授权", paused: "已暂停", locked: state.locked ? "已锁定本机" : `已自动锁定：${state.auto_lock?.app ?? ""}`, sharing: "共享中" }[mode];
@@ -178,6 +184,134 @@ export default function App() {
     ["hotkeys", "快捷键", <KeyboardIcon />, 0],
     ["settings", "设置", <SettingsIcon />, missingPerms.length],
   ];
+
+  // 选中的那台设备的详情，展开在设备列表里它那一行的下面。
+  const details = sel && (
+    <div className="fa-device-details" role="group" aria-label={`${sel.name} 的详情`}>
+      {sel.status === "connected" && sel.latency_ms !== null && (
+        <Tip text="到这台电脑的网络延迟（往返时间）"><span className={`fa-latency fa-latency-line ${sel.latency_level ?? ""}`}>
+          <i />
+          {latencyText(sel.latency_ms)}
+          {sel.latency_level ? ` · ${LATENCY_TEXT[sel.latency_level]}` : ""}
+        </span></Tip>
+      )}
+
+      {sel.status === "local" && <RenameField current={sel.name} />}
+      {sel.status === "local" && sel.can_switch && (
+        <button className="fa-button primary wide" onClick={() => api.switchToDevice(sel.id).catch((e) => toast(String(e)))}>
+          把键鼠切回本机
+        </button>
+      )}
+      {sel.status === "connected" && (
+        <Tip text={
+            sel.has_input
+              ? undefined
+              : sel.can_switch
+                ? "不用把鼠标推过屏幕边，直接把键鼠切过去"
+                : state.auto_lock
+                  ? `现在切不过去：「${state.auto_lock.app}」${state.auto_lock.kind === "fullscreen" ? "正全屏显示" : "在前台"}，键鼠已自动锁定在本机`
+                  : "现在切不过去：已暂停、已锁定在本机，或对方暂停了共享"
+          }>
+          {/* 禁用的按钮收不到鼠标事件，提示挂在外面这层上。 */}
+          <span className="fa-tip-wrap">
+            <button
+              className={`fa-button wide ${sel.has_input ? "" : "primary"}`}
+              disabled={sel.has_input || !sel.can_switch}
+              onClick={() => api.switchToDevice(sel.id).catch((e) => toast(String(e)))}
+            >
+              <CursorIcon size={14} />
+              {sel.has_input ? "键鼠已在此设备" : "把键鼠切到这里"}
+            </button>
+          </span>
+        </Tip>
+      )}
+      {sel.status === "offline" && (
+        <button className="fa-button primary wide" onClick={() => api.connectDevice(sel.id)}>
+          重新连接
+        </button>
+      )}
+      {sel.status === "connecting" && (
+        <button className="fa-button wide" disabled>
+          正在连接…
+        </button>
+      )}
+
+      {sel.problem && sel.status !== "connected" && <ProblemNote problem={sel.problem} />}
+
+      <dl className="fa-display-specs">
+        {selDisplays.length === 0 && (
+          <div>
+            <dt className="fa-muted">还没有收到屏幕信息</dt>
+          </div>
+        )}
+        {selDisplays.map((d) => (
+          <div key={d.id.local}>
+            <dt>{d.name}</dt>
+            <dd>{resolution(d, sel.os, true)}</dd>
+          </div>
+        ))}
+      </dl>
+
+      {sel.status === "connected" && sel.latency_level === "fair" && (
+        <p className="fa-device-note">延迟一般，光标可能略微跟手慢。两台电脑用网线或 5 GHz Wi‑Fi 连到同一台路由器会更流畅。</p>
+      )}
+      {sel.status === "connected" && sel.latency_level === "poor" && (
+        <p className="fa-device-note">
+          延迟偏高，光标和打字会明显滞后。可以依次试试：两台电脑改用网线，或连到同一台路由器的 5 GHz Wi‑Fi；关掉 VPN / 代理软件；暂停正在占满网络的下载或视频
+          {state.low_latency.supported ? "；在 设置 › 跨屏与键鼠 里打开「低延迟模式」" : ""}。
+        </p>
+      )}
+      {sel.status === "offline" && (
+        <p className="fa-device-note">
+          {sel.manual
+            ? "多次自动连接没有成功，已停止自动连接。处理好之后点「重新连接」；对方的流界重新打开时也会自己连回来。"
+            : "正在等待对方上线，会自动重新连接。"}
+        </p>
+      )}
+      {sel.status === "connected" && sel.locked && (
+        <p className="fa-device-note">
+          {sel.os === "Linux" || sel.os === "Other"
+            ? "对方停在锁屏界面。可以切过去直接输入密码试试，输不进去的话需要在那台电脑上解锁。"
+            : "对方停在锁屏界面，需要在那台电脑上用它自己的键盘解锁：系统的锁屏界面不接受其他电脑发来的按键。"}
+        </p>
+      )}
+      {sel.status === "connected" && !sel.can_wake && (
+        <p className="fa-device-note">「唤醒屏幕」用不了：对方的流界版本太旧，升级到 0.2.3 或更高版本后可用。</p>
+      )}
+
+      {sel.status !== "local" && (
+        <div className="fa-device-actions">
+          {sel.status === "connected" && (
+            <Tip text={sel.can_wake ? "对方屏幕熄灭后点亮它" : undefined}>
+              <button
+                className="fa-mini-button"
+                disabled={!sel.can_wake}
+                onClick={() =>
+                  api
+                    .wakeDevice(sel.id)
+                    .then(() => toast(`已请「${sel.name}」点亮屏幕`))
+                    .catch((e) => toast(String(e)))
+                }
+              >
+                <WakeIcon />
+                唤醒屏幕
+              </button>
+            </Tip>
+          )}
+          <Tip text={sel.paused ? "恢复和这台设备的键鼠、剪贴板、文件共享" : "只暂停和这台设备的共享，其他设备不受影响"}>
+            <button className="fa-mini-button" aria-pressed={sel.paused} onClick={() => api.setDevicePaused(sel.id, !sel.paused)}>
+              {sel.paused ? <PlayIcon /> : <PauseIcon />}
+              {sel.paused ? "恢复" : "暂停"}
+            </button>
+          </Tip>
+          <button className="fa-mini-button danger" aria-label="移除设备" onClick={() => setRemoving(sel)}>
+            移除
+          </button>
+        </div>
+      )}
+    </div>
+  
+  );
 
   return (
     <Tooltip.Provider delayDuration={460} skipDelayDuration={180} disableHoverableContent>
@@ -305,8 +439,9 @@ export default function App() {
                       onSelect={setSelected}
                       onDrop={handleDrop}
                       reserveBottom={onlyLocal ? 84 : 0}
-                      mappingLabel={mapping}
-                      onToggleMapping={toggleMapping}
+                      mapping={s.mapping}
+                      onMapping={setMapping}
+                      cornerGuard={s.corner_guard}
                     >
                       {onlyLocal && (
                         <div className="fa-map-empty">
@@ -321,6 +456,40 @@ export default function App() {
                         </div>
                       )}
                     </LayoutMap>
+
+                    <section className="fa-quick-settings" aria-label="常用设置">
+                      <div className="fa-quick-group">
+                        <QuickSwitch icon={<ClipboardIcon />} label="共享剪贴板" checked={s.clipboard} onChange={(v) => update({ clipboard: v })} />
+                        {!state.unsupported.edge_glow && (
+                          <QuickSwitch
+                            icon={<EdgeIcon />}
+                            label="跨屏边缘提示"
+                            checked={s.edge_glow}
+                            onChange={(v) => {
+                              update({ edge_glow: v });
+                              if (v && mode === "sharing") previewSeams();
+                            }}
+                          />
+                        )}
+                        {!state.unsupported.hold_key && (
+                          <div className="fa-quick-row">
+                            <span id="fa-quick-hold-label" className="fa-quick-label">
+                              <PointerIcon />
+                              跨屏触发
+                            </span>
+                            <Select
+                              labelledBy="fa-quick-hold-label"
+                              value={s.hold_key}
+                              options={HOLD_OPTIONS.map((o) => (o.value === "none" ? { value: o.value, label: "直接跨屏" } : { value: o.value, label: `按住 ${o.label}`, hold: o.label }))}
+                              onChange={(v) => update({ hold_key: v })}
+                            />
+                          </div>
+                        )}
+                        <button type="button" className="fa-text-button fa-quick-more" onClick={() => openSettings("crossing")}>
+                          全部设置 <ChevronRightIcon />
+                        </button>
+                      </div>
+                    </section>
 
                     {state.file_offer && (
                       <Appear motion="up" className="fa-incoming" role="status">
@@ -343,15 +512,16 @@ export default function App() {
                     )}
                   </main>
 
-                  <aside className="fa-inspector" aria-label="设备与跨屏设置">
-                    <section className="fa-device-list fa-scroll">
+                  <aside className="fa-inspector fa-scroll" aria-label="设备">
+                    <div className="fa-device-list">
                       <h2>
                         设备 <span>{state.devices.length}</span>
                       </h2>
                       {state.devices.map((d) => {
                         const screens = state.layout.displays.filter((x) => x.id.device === d.id).length;
                         return (
-                          <button key={d.id} type="button" className="fa-device-row" aria-pressed={sel?.id === d.id} onClick={() => setSelected(d.id)}>
+                          <div key={d.id} className="fa-device-group" data-open={sel?.id === d.id || undefined}>
+                          <button type="button" className="fa-device-row" aria-expanded={sel?.id === d.id} onClick={() => setSelected(d.id)}>
                             <DeviceIcon os={d.os} />
                             <span className="fa-device-name">
                               <strong>{d.name}</strong>
@@ -361,172 +531,10 @@ export default function App() {
                             </span>
                             {deviceState(d)}
                           </button>
+                          {sel?.id === d.id && details}
+                          </div>
                         );
                       })}
-                    </section>
-
-                    <div className="fa-inspector-body fa-scroll">
-                      {sel && (
-                        <section className="fa-device-details">
-                          <div className="fa-details-heading">
-                            <h2>设备详情</h2>
-                            {sel.status === "connected" && sel.latency_ms !== null && (
-                              <Tip text="到这台电脑的网络延迟（往返时间）"><span className={`fa-latency ${sel.latency_level ?? ""}`}>
-                                <i />
-                                {latencyText(sel.latency_ms)}
-                                {sel.latency_level ? ` · ${LATENCY_TEXT[sel.latency_level]}` : ""}
-                              </span></Tip>
-                            )}
-                          </div>
-
-                          {sel.status === "local" && <RenameField current={sel.name} />}
-                          {sel.status === "local" && sel.can_switch && (
-                            <button className="fa-button primary wide" onClick={() => api.switchToDevice(sel.id).catch((e) => toast(String(e)))}>
-                              把键鼠切回本机
-                            </button>
-                          )}
-                          {sel.status === "connected" && (
-                            <Tip text={
-                                sel.has_input
-                                  ? undefined
-                                  : sel.can_switch
-                                    ? "不用把鼠标推过屏幕边，直接把键鼠切过去"
-                                    : state.auto_lock
-                                      ? `现在切不过去：「${state.auto_lock.app}」${state.auto_lock.kind === "fullscreen" ? "正全屏显示" : "在前台"}，键鼠已自动锁定在本机`
-                                      : "现在切不过去：已暂停、已锁定在本机，或对方暂停了共享"
-                              }>
-                              {/* 禁用的按钮收不到鼠标事件，提示挂在外面这层上。 */}
-                              <span className="fa-tip-wrap">
-                                <button
-                                  className={`fa-button wide ${sel.has_input ? "" : "primary"}`}
-                                  disabled={sel.has_input || !sel.can_switch}
-                                  onClick={() => api.switchToDevice(sel.id).catch((e) => toast(String(e)))}
-                                >
-                                  <CursorIcon size={14} />
-                                  {sel.has_input ? "键鼠已在此设备" : "把键鼠切到这里"}
-                                </button>
-                              </span>
-                            </Tip>
-                          )}
-                          {sel.status === "offline" && (
-                            <button className="fa-button primary wide" onClick={() => api.connectDevice(sel.id)}>
-                              重新连接
-                            </button>
-                          )}
-                          {sel.status === "connecting" && (
-                            <button className="fa-button wide" disabled>
-                              正在连接…
-                            </button>
-                          )}
-
-                          {sel.problem && sel.status !== "connected" && <ProblemNote problem={sel.problem} />}
-
-                          <dl className="fa-display-specs">
-                            {selDisplays.length === 0 && (
-                              <div>
-                                <dt className="fa-muted">还没有收到屏幕信息</dt>
-                              </div>
-                            )}
-                            {selDisplays.map((d) => (
-                              <div key={d.id.local}>
-                                <dt>{d.name}</dt>
-                                <dd>{resolution(d, sel.os, true)}</dd>
-                              </div>
-                            ))}
-                          </dl>
-
-                          {sel.status === "connected" && sel.latency_level === "fair" && (
-                            <p className="fa-device-note">延迟一般，光标可能略微跟手慢。两台电脑用网线或 5 GHz Wi‑Fi 连到同一台路由器会更流畅。</p>
-                          )}
-                          {sel.status === "connected" && sel.latency_level === "poor" && (
-                            <p className="fa-device-note">
-                              延迟偏高，光标和打字会明显滞后。可以依次试试：两台电脑改用网线，或连到同一台路由器的 5 GHz Wi‑Fi；关掉 VPN / 代理软件；暂停正在占满网络的下载或视频
-                              {state.low_latency.supported ? "；在 设置 › 跨屏与键鼠 里打开「低延迟模式」" : ""}。
-                            </p>
-                          )}
-                          {sel.status === "offline" && (
-                            <p className="fa-device-note">
-                              {sel.manual
-                                ? "多次自动连接没有成功，已停止自动连接。处理好之后点「重新连接」；对方的流界重新打开时也会自己连回来。"
-                                : "正在等待对方上线，会自动重新连接。"}
-                            </p>
-                          )}
-                          {sel.status === "connected" && sel.locked && (
-                            <p className="fa-device-note">
-                              {sel.os === "Linux" || sel.os === "Other"
-                                ? "对方停在锁屏界面。可以切过去直接输入密码试试，输不进去的话需要在那台电脑上解锁。"
-                                : "对方停在锁屏界面，需要在那台电脑上用它自己的键盘解锁：系统的锁屏界面不接受其他电脑发来的按键。"}
-                            </p>
-                          )}
-                          {sel.status === "connected" && !sel.can_wake && (
-                            <p className="fa-device-note">「唤醒屏幕」用不了：对方的流界版本太旧，升级到 0.2.3 或更高版本后可用。</p>
-                          )}
-
-                          {sel.status !== "local" && (
-                            <div className="fa-device-actions">
-                              {sel.status === "connected" && (
-                                <Tip text="对方屏幕熄灭后点亮它"><button
-                                  className="fa-text-button"
-                                  disabled={!sel.can_wake}
-                                 
-                                  onClick={() =>
-                                    api
-                                      .wakeDevice(sel.id)
-                                      .then(() => toast(`已请「${sel.name}」点亮屏幕`))
-                                      .catch((e) => toast(String(e)))
-                                  }
-                                >
-                                  <WakeIcon />
-                                  唤醒屏幕
-                                </button></Tip>
-                              )}
-                              <button className="fa-text-button" onClick={() => api.setDevicePaused(sel.id, !sel.paused)}>
-                                {sel.paused ? "恢复此设备" : "暂停此设备"}
-                              </button>
-                              <button className="fa-text-button danger" onClick={() => setRemoving(sel)}>
-                                移除设备
-                              </button>
-                            </div>
-                          )}
-                        </section>
-                      )}
-
-                      <section className="fa-quick-settings" aria-labelledby="fa-quick-title">
-                        <div className="fa-details-heading">
-                          <h2 id="fa-quick-title">常用设置</h2>
-                          <button type="button" className="fa-text-button fa-quick-more" onClick={() => openSettings("crossing")}>
-                            全部设置 <ChevronRightIcon />
-                          </button>
-                        </div>
-                        <div className="fa-quick-group">
-                          <QuickSwitch icon={<ClipboardIcon />} label="共享剪贴板" checked={s.clipboard} onChange={(v) => update({ clipboard: v })} />
-                          {!state.unsupported.edge_glow && (
-                            <QuickSwitch
-                              icon={<EdgeIcon />}
-                              label="跨屏边缘提示"
-                              checked={s.edge_glow}
-                              onChange={(v) => {
-                                update({ edge_glow: v });
-                                if (v && mode === "sharing") previewSeams();
-                              }}
-                            />
-                          )}
-                          {!state.unsupported.hold_key && (
-                            <div className="fa-quick-row">
-                              <span id="fa-quick-hold-label" className="fa-quick-label">
-                                <CursorIcon size={16} />
-                                跨屏触发
-                              </span>
-                              <Select
-                                labelledBy="fa-quick-hold-label"
-                                value={s.hold_key}
-                                options={HOLD_OPTIONS.map((o) => (o.value === "none" ? { value: o.value, label: "直接跨屏" } : { value: o.value, label: `按住 ${o.label}`, hold: o.label }))}
-                                onChange={(v) => update({ hold_key: v })}
-                              />
-                            </div>
-                          )}
-                        </div>
-                      </section>
                     </div>
                   </aside>
                 </div>
@@ -573,7 +581,7 @@ export default function App() {
           </RadixToast.Close>
         </RadixToast.Root>
       ))}
-      <RadixToast.Viewport className="fa-toast-viewport" />
+      <RadixToast.Viewport className="fa-toast-viewport" label="通知（{hotkey}）" />
     </div>
     </RadixToast.Provider>
     </Tooltip.Provider>

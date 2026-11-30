@@ -1,7 +1,7 @@
 /*
  * 流界界面样式。设计取舍见 docs/design.md。
  * 结构：左侧导航栏 + 顶部状态栏 + 页面。中性的蓝灰承载结构，品牌蓝只给焦点、主要操作和「键鼠的去向」。
- * 跟随系统浅色 / 深色。动效都只回应操作，并遵守「减少动态效果」。
+ * 浅色 / 深色由「设置 › 通用 › 外观」决定，默认跟随系统。动效都只回应操作，并遵守「减少动态效果」。
  */
 
 /* ============ 令牌 ============ */
@@ -15,6 +15,7 @@
   --fa-hover: #edf2f9;
   --fa-line: #d9e2ee;
   --fa-line-strong: #c3cfe1;
+  --fa-control-line: #7a8ba4;
   --fa-fg: #16243b;
   --fa-fg-2: #41536e;
   --fa-fg-3: #536781;
@@ -59,55 +60,55 @@
     "Microsoft YaHei", sans-serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --fa-rail: #111725;
-    --fa-bg: #151d2d;
-    --fa-surface: #192233;
-    --fa-surface-2: #222e43;
-    --fa-raised: #27354d;
-    --fa-hover: #263247;
-    --fa-line: #2b374d;
-    --fa-line-strong: #384861;
-    --fa-fg: #eff4fe;
-    --fa-fg-2: #b5c2d9;
-    --fa-fg-3: #9cacc7;
+/* 深色：main.tsx 在渲染前按「外观」设置（自动时看系统）写好 data-theme */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --fa-rail: #111725;
+  --fa-bg: #151d2d;
+  --fa-surface: #192233;
+  --fa-surface-2: #222e43;
+  --fa-raised: #27354d;
+  --fa-hover: #263247;
+  --fa-line: #2b374d;
+  --fa-line-strong: #384861;
+  --fa-control-line: #6b7c98;
+  --fa-fg: #eff4fe;
+  --fa-fg-2: #b5c2d9;
+  --fa-fg-3: #9cacc7;
 
-    --fa-canvas: #101827;
-    --fa-dot: #31415c;
-    --fa-dot-drag: #455976;
-    --fa-screen-bg: #202c42;
-    --fa-screen-bg-active: #1d3258;
-    --fa-screen-bezel: #465978;
-    --fa-screen-shadow: 0 8px 15px -9px #020814b5;
+  --fa-canvas: #101827;
+  --fa-dot: #31415c;
+  --fa-dot-drag: #455976;
+  --fa-screen-bg: #202c42;
+  --fa-screen-bg-active: #1d3258;
+  --fa-screen-bezel: #465978;
+  --fa-screen-shadow: 0 8px 15px -9px #020814b5;
 
-    --fa-accent: #83afff;
-    --fa-accent-fill: #285fda;
-    --fa-accent-hover: #306ae5;
-    --fa-accent-soft: #253d66;
-    --fa-accent-glow: #538eff;
+  --fa-accent: #83afff;
+  --fa-accent-fill: #285fda;
+  --fa-accent-hover: #306ae5;
+  --fa-accent-soft: #253d66;
+  --fa-accent-glow: #538eff;
 
-    --fa-ok: #70d8ae;
-    --fa-ok-soft: #1b3a37;
-    --fa-warn: #ffcb83;
-    --fa-warn-soft: #392c27;
-    --fa-warn-line: #735539;
-    --fa-danger: #ff9b9f;
-    --fa-danger-fill: #b83043;
-    --fa-danger-soft: #462a3a;
+  --fa-ok: #70d8ae;
+  --fa-ok-soft: #1b3a37;
+  --fa-warn: #ffcb83;
+  --fa-warn-soft: #392c27;
+  --fa-warn-line: #735539;
+  --fa-danger: #ff9b9f;
+  --fa-danger-fill: #b83043;
+  --fa-danger-soft: #462a3a;
 
-    --fa-d0: #2dd4bf;
-    --fa-d1: #fbbf24;
-    --fa-d2: #a78bfa;
-    --fa-d2-soft: rgba(167, 139, 250, 0.13);
+  --fa-d0: #2dd4bf;
+  --fa-d1: #fbbf24;
+  --fa-d2: #a78bfa;
+  --fa-d2-soft: rgba(167, 139, 250, 0.13);
 
-    --fa-modal-bg: #1b263a;
-    --fa-backdrop: #060b16b5;
-    --fa-kbd-bg: #222e43;
-    --fa-kbd-border: rgba(255, 255, 255, 0.14);
-    --fa-kbd-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
-  }
+  --fa-modal-bg: #1b263a;
+  --fa-backdrop: #060b16b5;
+  --fa-kbd-bg: #222e43;
+  --fa-kbd-border: rgba(255, 255, 255, 0.14);
+  --fa-kbd-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
 }
 
 /* ============ 基础 ============ */
@@ -302,29 +303,31 @@ code {
   padding: 0 8px;
 }
 
+/* 图标 36 高，右边两行字加起来也正好 36（20 + 2 + 14），上下对齐。 */
 .fa-brand img {
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   border-radius: 8px;
 }
 
 .fa-brand strong,
 .fa-brand span {
   display: block;
-  line-height: 1.24;
 }
 
 .fa-brand strong {
   font-size: 16px;
   font-weight: 730;
+  line-height: 20px;
   letter-spacing: -0.02em;
 }
 
 .fa-brand span {
-  margin-top: 3px;
+  margin-top: 2px;
   color: var(--fa-fg-3);
   font-size: 11px;
   font-weight: 550;
+  line-height: 14px;
 }
 
 .fa-navigation nav {
@@ -490,7 +493,7 @@ code {
   gap: 6px;
   min-height: 34px;
   padding: 0 10px;
-  border: 1px solid var(--fa-line-strong);
+  border: 1px solid var(--fa-control-line);
   border-radius: 8px;
   background: var(--fa-surface);
   color: var(--fa-fg);
@@ -690,7 +693,7 @@ code {
   gap: 3px;
   max-width: 100%;
   padding: 3px;
-  border: 1px solid var(--fa-line);
+  border: 1px solid var(--fa-control-line);
   border-radius: 9px;
   background: var(--fa-bg);
 }
@@ -757,7 +760,7 @@ code {
   min-width: 104px;
   min-height: 32px;
   padding: 0 8px 0 10px;
-  border: 1px solid var(--fa-line-strong);
+  border: 1px solid var(--fa-control-line);
   border-radius: 7px;
   background: var(--fa-surface);
   color: var(--fa-fg);
@@ -832,6 +835,29 @@ code {
   white-space: nowrap;
   outline: none;
   cursor: pointer;
+}
+
+.fa-select-menu-item.with-desc {
+  display: grid;
+  padding-block: 7px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 12px;
+}
+
+.fa-select-menu-item.with-desc small {
+  grid-row: 2;
+  color: var(--fa-fg-3);
+  font-size: 11px;
+  font-weight: 450;
+}
+
+.fa-select-menu-item.with-desc .fa-select-check {
+  grid-area: 1 / 2 / 3;
+  align-self: center;
+}
+
+.fa-select-prefix {
+  color: var(--fa-fg-3);
 }
 
 .fa-select-menu-item[data-state="checked"] {
@@ -1004,7 +1030,7 @@ code {
   flex: 1;
   min-width: 0;
   min-height: 0;
-  grid-template-columns: minmax(0, 1fr) 278px;
+  grid-template-columns: minmax(0, 1fr) 300px;
 }
 
 .fa-workspace {
@@ -1025,10 +1051,10 @@ code {
 }
 
 .fa-workspace-title h1 {
-  font-size: 26px;
-  font-weight: 730;
-  letter-spacing: -0.025em;
-  line-height: 1.2;
+  font-size: 23px;
+  font-weight: 650;
+  letter-spacing: -0.027em;
+  line-height: 1.3;
 }
 
 .fa-workspace-title p {
@@ -1090,23 +1116,9 @@ code {
   white-space: nowrap;
 }
 
-.fa-map-mode {
+.fa-map-header .fa-select-trigger {
   min-height: 29px;
-  padding: 4px 8px;
-  border: 1px solid var(--fa-line);
-  border-radius: 7px;
-  background: var(--fa-bg);
-  color: var(--fa-fg-2);
   font-size: 12px;
-  white-space: nowrap;
-  transition:
-    background-color 140ms,
-    color 140ms;
-}
-
-.fa-map-mode:hover {
-  background: var(--fa-hover);
-  color: var(--fa-fg);
 }
 
 .fa-canvas-grid {
@@ -1249,9 +1261,10 @@ code {
   color: var(--fa-fg-2);
 }
 
-.fa-display-state.offline-label {
-  background: var(--fa-danger-soft);
-  color: var(--fa-danger);
+/* 要用户动手处理的：多次连不上已停止重连、没和别的电脑相贴。离线只是在等对方，用中性色。 */
+.fa-display-state.attention {
+  background: var(--fa-warn-soft);
+  color: var(--fa-warn);
 }
 
 .fa-screen.compact {
@@ -1269,7 +1282,7 @@ code {
 }
 
 .fa-screen.compact .fa-display-meta {
-  font-size: 9px;
+  font-size: 10px;
 }
 
 .fa-screen.compact .fa-display-state {
@@ -1313,21 +1326,21 @@ code {
 }
 
 .fa-seam-v {
-  width: 18px;
+  width: 24px;
 }
 
 .fa-seam-v::before {
-  width: 3px;
+  width: 4px;
   height: 100%;
 }
 
 .fa-seam-h {
-  height: 18px;
+  height: 24px;
 }
 
 .fa-seam-h::before {
   width: 100%;
-  height: 3px;
+  height: 4px;
 }
 
 .dragging .fa-seam {
@@ -1369,6 +1382,10 @@ code {
 
 .fa-map-footer .fa-map-hint {
   margin-left: auto;
+}
+
+.fa-map-footer .fa-map-hint.attention {
+  color: var(--fa-warn);
 }
 
 .fa-seam-key {
@@ -1471,29 +1488,20 @@ code {
 }
 
 /* 右侧栏 */
+/* 右侧栏只放设备：整栏一个滚动区，选中的那台在自己那一行下面展开详情。 */
 .fa-inspector {
-  display: flex;
-  flex-direction: column;
   min-width: 0;
   min-height: 0;
+  overflow: auto;
   border-left: 1px solid var(--fa-line);
   background: var(--fa-surface);
 }
 
-.fa-device-list,
-.fa-device-details,
-.fa-quick-settings {
+.fa-device-list {
   padding: 17px 14px;
 }
 
-.fa-device-list {
-  flex: none;
-  max-height: 42%;
-  overflow: auto;
-}
-
-.fa-device-list h2,
-.fa-details-heading h2 {
+.fa-device-list h2 {
   font-size: 14px;
   font-weight: 710;
 }
@@ -1532,17 +1540,40 @@ code {
     color 140ms ease;
 }
 
-.fa-device-row + .fa-device-row {
+.fa-device-group {
+  border: 1px solid transparent;
+  border-radius: 10px;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease;
+}
+
+.fa-device-group + .fa-device-group {
   margin-top: 4px;
+}
+
+.fa-device-group[data-open] {
+  border-color: var(--fa-line-strong);
+  background: color-mix(in srgb, var(--fa-surface-2) 55%, var(--fa-surface));
+}
+
+.fa-device-group[data-open] .fa-device-row:hover {
+  background: transparent;
+}
+
+.fa-device-details {
+  padding: 4px 10px 10px;
+  border-top: 1px solid var(--fa-line);
+  margin-top: 2px;
+  padding-top: 10px;
+}
+
+.fa-latency-line {
+  margin-bottom: 9px;
 }
 
 .fa-device-row:hover {
   background: var(--fa-hover);
-}
-
-.fa-device-row[aria-pressed="true"] {
-  border-color: var(--fa-line-strong);
-  background: var(--fa-surface-2);
 }
 
 .fa-device-icon {
@@ -1604,27 +1635,8 @@ code {
   color: var(--fa-ok);
 }
 
-.fa-device-state.offline {
-  color: var(--fa-danger);
-}
-
-.fa-inspector-body {
-  flex: 1;
-  min-height: 0;
-  overflow: auto;
-}
-
-.fa-device-details,
-.fa-quick-settings {
-  border-top: 1px solid var(--fa-line);
-}
-
-.fa-details-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 5px;
-  margin-bottom: 10px;
+.fa-device-state.attention {
+  color: var(--fa-warn);
 }
 
 .fa-latency {
@@ -1670,15 +1682,71 @@ code {
   line-height: 1.55;
 }
 
+/* 设备详情最下面的一排操作：小号描边按钮，「移除设备」靠右、用红色文字。 */
 .fa-device-actions {
   display: flex;
-  flex-wrap: wrap;
-  gap: 2px 10px;
-  margin-top: 7px;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--fa-line);
 }
 
-.fa-device-actions .danger {
+.fa-mini-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--fa-control-line);
+  border-radius: 7px;
+  background: var(--fa-surface);
+  color: var(--fa-fg-2);
+  font-size: 12px;
+  font-weight: 590;
+  white-space: nowrap;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.fa-mini-button svg {
+  width: 13px;
+  height: 13px;
+  color: var(--fa-fg-3);
+}
+
+.fa-mini-button:hover:not(:disabled) {
+  background: var(--fa-hover);
+  color: var(--fa-fg);
+}
+
+.fa-mini-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.fa-mini-button[aria-pressed="true"] {
+  border-color: var(--fa-warn-line);
+  background: var(--fa-warn-soft);
+  color: var(--fa-warn);
+}
+
+.fa-mini-button[aria-pressed="true"] svg {
+  color: inherit;
+}
+
+.fa-mini-button.danger {
   margin-left: auto;
+  border-color: transparent;
+  background: transparent;
+  color: var(--fa-danger);
+}
+
+.fa-mini-button.danger:hover:not(:disabled) {
+  background: var(--fa-danger-soft);
+  color: var(--fa-danger);
 }
 
 .fa-device-problem {
@@ -1725,7 +1793,7 @@ code {
   min-width: 0;
   min-height: 34px;
   padding: 0 8px;
-  border: 1px solid var(--fa-line-strong);
+  border: 1px solid var(--fa-control-line);
   border-radius: 8px;
   background: var(--fa-bg);
   color: var(--fa-fg);
@@ -1762,12 +1830,70 @@ code {
 }
 
 /* 常用设置 */
-.fa-quick-settings .fa-details-heading {
-  margin: 0 1px 8px;
+/* 常用设置：布局图下面的一条，三个控件横排，放不下就换行 */
+.fa-quick-settings {
+  flex: none;
+}
+
+.fa-quick-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  overflow: hidden;
+  border: 1px solid var(--fa-line);
+  border-radius: 12px;
+  background: var(--fa-surface);
+}
+
+/* 三格按内容定宽、多出来的地方平分；每格左边图标和名字，右边控件。格子之间一道细线（换行后上面也有一道）。 */
+.fa-quick-row {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  padding: 4px 12px 4px 14px;
+  box-shadow:
+    -1px 0 0 var(--fa-line),
+    0 -1px 0 var(--fa-line);
+  text-align: left;
+}
+
+/* 这一条里的开关小一号，下拉不画边框，免得一排控件显得挤。 */
+.fa-quick-row .fa-toggle {
+  scale: 0.88;
+}
+
+.fa-quick-row .fa-select-trigger {
+  gap: 3px;
+  min-width: 0;
+  min-height: 28px;
+  margin-right: -6px;
+  padding: 0 6px 0 8px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--fa-fg-2);
+  font-size: 12px;
+}
+
+.fa-quick-row .fa-select-trigger:hover,
+.fa-quick-row .fa-select-trigger[data-state="open"] {
+  background: var(--fa-hover);
+  color: var(--fa-fg);
 }
 
 .fa-quick-more {
+  flex: none;
+  gap: 2px;
+  border-radius: 0;
+  padding: 0 12px 0 14px;
+  box-shadow:
+    -1px 0 0 var(--fa-line),
+    0 -1px 0 var(--fa-line);
   color: var(--fa-fg-3);
+  font-size: 12px;
 }
 
 .fa-quick-more:hover {
@@ -1778,46 +1904,8 @@ code {
   transition: transform 160ms var(--fa-ease);
 }
 
-.fa-quick-group {
-  border: 1px solid var(--fa-line);
-  border-radius: 11px;
-  background: color-mix(in srgb, var(--fa-surface-2) 48%, var(--fa-surface));
-}
-
-.fa-quick-row {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  min-height: 43px;
-  padding: 5px 10px;
-  text-align: left;
-}
-
-.fa-quick-row + .fa-quick-row::before {
-  position: absolute;
-  inset: 0 10px auto;
-  border-top: 1px solid var(--fa-line);
-  content: "";
-  pointer-events: none;
-}
-
 .fa-quick-switch {
   transition: background-color 140ms;
-}
-
-.fa-quick-switch:first-child {
-  border-radius: 10px 10px 0 0;
-}
-
-.fa-quick-switch:last-child {
-  border-radius: 0 0 10px 10px;
-}
-
-.fa-quick-switch:only-child {
-  border-radius: 10px;
 }
 
 .fa-quick-switch:hover {
@@ -1832,6 +1920,8 @@ code {
 .fa-quick-label {
   position: relative;
   display: flex;
+  flex: none;
+  white-space: nowrap;
   align-items: center;
   gap: 7px;
   min-width: 0;
@@ -1868,7 +1958,9 @@ code {
   flex: 1;
   min-width: 0;
   overflow-y: auto;
-  padding: clamp(18px, 3.4vw, 42px);
+  /* 和桌面布局页同一套边距，换页时标题不跳；预留滚动条的位置，内容长短不影响版心宽度 */
+  padding: 24px;
+  scrollbar-gutter: stable;
   background: var(--fa-bg);
 }
 
@@ -2378,7 +2470,7 @@ code {
   gap: 6px;
   height: 28px;
   padding: 0 6px 0 10px;
-  border: 1px solid var(--fa-line-strong);
+  border: 1px solid var(--fa-control-line);
   border-radius: 8px;
   background: var(--fa-bg);
   font-size: 12px;
@@ -2440,10 +2532,7 @@ code {
 }
 
 .fa-facts {
-  padding: 0 14px;
-  border: 1px solid var(--fa-line);
-  border-radius: 12px;
-  background: var(--fa-bg);
+  border-top: 1px solid var(--fa-line);
   font-size: 12px;
 }
 
@@ -3184,7 +3273,7 @@ code {
   }
 
   .fa-layout-view {
-    grid-template-columns: minmax(0, 1fr) 250px;
+    grid-template-columns: minmax(0, 1fr) 262px;
   }
 
   .fa-nav-item {
@@ -3194,6 +3283,10 @@ code {
 
   .fa-workspace {
     gap: 14px;
+    padding: 18px;
+  }
+
+  .fa-secondary-page {
     padding: 18px;
   }
 
@@ -3446,13 +3539,30 @@ code {
   }
 }
 
+/* 减少动态效果：位移、缩放一步到位，颜色和透明度的过渡照常（它们不算运动）；
+   「正在进行」的提示改成原地明暗变化，不能停在那里像卡住了。 */
+@keyframes fa-busy-fade {
+  50% {
+    opacity: 0.35;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-property: color, background-color, border-color, outline-color, box-shadow, opacity !important;
+  }
+
+  .fa-spinner,
+  .fa-transfer-track.indeterminate .fa-transfer-fill {
+    animation: fa-busy-fade 1.6s ease-in-out infinite !important;
+  }
+
+  .fa-transfer-track.indeterminate .fa-transfer-fill {
+    width: 100%;
   }
 
   .fa-dialog-exit {

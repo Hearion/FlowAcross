@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from "react";
 import { api } from "./api";
+import { MAPPINGS } from "./LayoutMap";
 import type { HoldKey, MacModifier, Settings, UnsupportedView, WinKeysPreset, WinToMacKeys } from "./types";
 import { CloseIcon, Kbd, Segmented, Select, Toggle, isMac, useChangeMotion } from "./ui";
 
@@ -115,14 +116,11 @@ export function CrossScreenSettings({ settings: s, update, unsupported: no }: Pr
           />
         </SettingRow>
       )}
-      <SettingRow title="不同尺寸屏幕跨边方式" desc={s.mapping === "Continuous" ? "只能从两块屏幕相贴的部分穿过" : "整条边都能穿过，按比例对应"}>
+      <SettingRow title="不同尺寸屏幕跨边方式" desc={MAPPINGS.find((m) => m.value === s.mapping)?.desc}>
         <Segmented
           label="不同尺寸屏幕跨边方式"
           value={s.mapping}
-          options={[
-            { value: "Continuous", label: "严格对齐" },
-            { value: "Proportional", label: "按比例" },
-          ]}
+          options={MAPPINGS}
           onChange={(v) => update({ mapping: v })}
         />
       </SettingRow>

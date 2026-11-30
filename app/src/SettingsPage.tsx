@@ -3,7 +3,8 @@ import { api } from "./api";
 import { PermissionList } from "./Dialogs";
 import { AutoLockSetting, CrossScreenSettings, SettingRow, useDeviceNameInput } from "./SettingsControls";
 import type { Settings, StateView } from "./types";
-import { Logo, Tip, Toggle, usePageMotion } from "./ui";
+import { setTheme, useTheme, type Theme } from "./theme";
+import { Logo, Segmented, Tip, Toggle, usePageMotion } from "./ui";
 import { ProgressBar, installNote, type Updater } from "./Updater";
 
 export type SettingsSection = "general" | "crossing" | "permissions" | "updates" | "about";
@@ -50,6 +51,7 @@ export function SettingsPage({ state, updater, section, onSection, onError }: Pr
               <h1 className="fa-secondary-title">通用</h1>
               <Panel>
                 <NameSetting current={state.local.name} />
+                <ThemeSetting />
                 <AutostartSetting mac={state.local.os === "MacOs"} />
                 <SettingRow
                   title="保持屏幕常亮"
@@ -354,6 +356,21 @@ function UpdateStatus({ version, updater }: { version: string; updater: Updater 
       {action}
       {info?.notes && (phase === "available" || phase === "downloading") && <pre className="fa-update-notes">{info.notes}</pre>}
     </div>
+  );
+}
+
+const THEMES: { value: Theme; label: string }[] = [
+  { value: "auto", label: "自动" },
+  { value: "light", label: "浅色" },
+  { value: "dark", label: "深色" },
+];
+
+function ThemeSetting() {
+  const theme = useTheme();
+  return (
+    <SettingRow title="外观" desc="自动时跟随系统的浅色 / 深色">
+      <Segmented label="外观" value={theme} options={THEMES} onChange={setTheme} />
+    </SettingRow>
   );
 }
 

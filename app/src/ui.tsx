@@ -243,45 +243,55 @@ export const ShieldIcon = () => (
 
 export const ClipboardIcon = () => (
   <Line>
-    <path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
-    <rect x="9" y="3" width="6" height="4" rx="1.5" />
-    <path d="M9 12h6m-6 4h4" />
+    <path d="M8.75 5.25H7.5A2.25 2.25 0 0 0 5.25 7.5v10.75A2.25 2.25 0 0 0 7.5 20.5h9a2.25 2.25 0 0 0 2.25-2.25V7.5a2.25 2.25 0 0 0-2.25-2.25h-1.25" />
+    <rect x="8.75" y="3.25" width="6.5" height="4" rx="1.5" />
+    <path d="M9 12h6M9 15.75h3.5" />
   </Line>
 );
 
+/** 跨屏边缘提示：一块屏幕，光标朝着发亮的那条边走。 */
 export const EdgeIcon = () => (
   <Line>
-    <path d="M12 5H5a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h7m4-12v10m3-8 2-2m-2 8 2 2m-2-5h3" />
+    <rect x="2.75" y="5.25" width="18.5" height="13.5" rx="2.5" />
+    <path d="M17.5 8.75v6.5" />
+    <path d="M6.75 12h6.5M10.75 9.5l2.5 2.5-2.5 2.5" />
+  </Line>
+);
+
+/** 线条画的鼠标指针，和其他设置项的图标一个画法。 */
+export const PointerIcon = () => (
+  <Line>
+    <path d="M5.25 4.5l5.1 14.1 2.3-5.75 5.85-2.2z" />
+    <path d="M13.5 13.75l4.75 4.75" />
   </Line>
 );
 
 /** 导航栏四个页面的图标。 */
 export const LayoutIcon = ({ size = 18 }: { size?: number }) => (
-  <Line size={size}>
-    <rect x="2.5" y="4.5" width="9" height="11" rx="2" />
-    <rect x="13.5" y="6.5" width="8" height="9" rx="2" />
-    <path d="M5.5 19.5h3M16 19.5h3" />
+  <Line size={size} width={1.7}>
+    <rect x="2.75" y="5.75" width="10.5" height="12.5" rx="2.25" />
+    <rect x="15.75" y="9.25" width="5.5" height="9" rx="1.75" />
   </Line>
 );
 
 export const TransfersIcon = () => (
-  <Line size={18}>
-    <path d="M7 16V4m0 0L3.5 7.5M7 4l3.5 3.5" />
-    <path d="M17 8v12m0 0l3.5-3.5M17 20l-3.5-3.5" />
+  <Line size={18} width={1.7}>
+    <path d="M7.75 19.25V5M4.25 8.5l3.5-3.5 3.5 3.5" />
+    <path d="M16.25 4.75V19M12.75 15.5l3.5 3.5 3.5-3.5" />
   </Line>
 );
 
 export const KeyboardIcon = () => (
-  <Line size={18}>
-    <rect x="2.5" y="5.5" width="19" height="13" rx="2.5" />
-    <path d="M6.5 10h.01M10 10h.01M13.5 10h.01M17 10h.01M7.5 14.5h9" />
+  <Line size={18} width={1.7}>
+    <rect x="2.75" y="6.25" width="18.5" height="11.5" rx="2.5" />
+    <path d="M6.75 10.25h.01M10.25 10.25h.01M13.75 10.25h.01M17.25 10.25h.01M8.5 14h7" />
   </Line>
 );
 
 export const SettingsIcon = () => (
-  <Line size={18}>
-    <circle cx="12" cy="12" r="3" />
-    <path d="M12 2.5v2.2M12 19.3v2.2M4.9 4.9l1.6 1.6M17.5 17.5l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.9 19.1l1.6-1.6M17.5 6.5l1.6-1.6" />
+  <Line size={18} width={1.7}>
+    <path d="M10.45 5.28l.18-2.43a9.25 9.25 0 0 1 2.74 0l.18 2.43a6.9 6.9 0 0 1 2.11.87L17.5 4.56a9.25 9.25 0 0 1 1.94 1.94l-1.59 1.84a6.9 6.9 0 0 1 .87 2.11l2.43.18a9.25 9.25 0 0 1 0 2.74l-2.43.18a6.9 6.9 0 0 1-.87 2.11l1.59 1.84a9.25 9.25 0 0 1-1.94 1.94l-1.84-1.59a6.9 6.9 0 0 1-2.11.87l-.18 2.43a9.25 9.25 0 0 1-2.74 0l-.18-2.43a6.9 6.9 0 0 1-2.11-.87L6.5 19.44a9.25 9.25 0 0 1-1.94-1.94l1.59-1.84a6.9 6.9 0 0 1-.87-2.11l-2.43-.18a9.25 9.25 0 0 1 0-2.74l2.43-.18a6.9 6.9 0 0 1 .87-2.11L4.56 6.5A9.25 9.25 0 0 1 6.5 4.56l1.84 1.59a6.9 6.9 0 0 1 2.11-.87z" />
+    <circle cx="12" cy="12" r="2.9" />
   </Line>
 );
 
@@ -389,6 +399,8 @@ export interface SelectOption<T extends string> {
   label: string;
   /** 给了就把选项写成「按住 <键帽>」。 */
   hold?: string;
+  /** 菜单里写在选项下面的一行说明。 */
+  desc?: string;
 }
 
 /** 下拉选择。菜单贴着按钮的右边展开，下面放不下就朝上。 */
@@ -400,6 +412,7 @@ export function Select<T extends string>({
   labelledBy,
   id,
   style,
+  prefix,
 }: {
   value: T;
   options: SelectOption<T>[];
@@ -408,6 +421,8 @@ export function Select<T extends string>({
   labelledBy?: string;
   id?: string;
   style?: CSSProperties;
+  /** 写在按钮上、选中项前面的小字（按钮旁边没有地方放标题时用）。 */
+  prefix?: string;
 }) {
   const trigger = useRef<HTMLButtonElement>(null);
   return (
@@ -426,6 +441,7 @@ export function Select<T extends string>({
       }}
     >
       <RadixSelect.Trigger ref={trigger} id={id} className="fa-select-trigger" style={style} aria-label={label} aria-labelledby={labelledBy}>
+        {prefix && <span className="fa-select-prefix">{prefix}</span>}
         <RadixSelect.Value placeholder="未选择">{options.find((o) => o.value === value)?.label}</RadixSelect.Value>
         <RadixSelect.Icon className="fa-select-chevron">
           <ChevronDownIcon />
@@ -438,7 +454,7 @@ export function Select<T extends string>({
               // Radix 不接受空字符串当选项的值。
               .filter((o) => o.value !== "")
               .map((o) => (
-                <RadixSelect.Item key={o.value} value={o.value} textValue={o.hold ?? o.label} className="fa-select-menu-item">
+                <RadixSelect.Item key={o.value} value={o.value} textValue={o.hold ?? o.label} className={`fa-select-menu-item ${o.desc ? "with-desc" : ""}`}>
                   <RadixSelect.ItemText>
                     {o.hold ? (
                       <span className="fa-select-option-key">
@@ -448,6 +464,7 @@ export function Select<T extends string>({
                       o.label
                     )}
                   </RadixSelect.ItemText>
+                  {o.desc && <small>{o.desc}</small>}
                   <RadixSelect.ItemIndicator className="fa-select-check">
                     <CheckIcon size={15} />
                   </RadixSelect.ItemIndicator>
