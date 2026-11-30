@@ -1003,7 +1003,20 @@ impl crate::ClipboardAccess for MacClipboard {
             objc2_app_kit::NSPasteboard::generalPasteboard().changeCount() as u64
         })
     }
+
+    fn is_synced_from_another_device(&mut self) -> bool {
+        objc2::rc::autoreleasepool(|_| {
+            let pb = objc2_app_kit::NSPasteboard::generalPasteboard();
+            // 通用剪贴板推过来的内容带这个标记类型。`types` 只列类型，不会去取数据。
+            let marker = objc2_foundation::NSString::from_str(REMOTE_CLIPBOARD_TYPE);
+            pb.types()
+                .is_some_and(|types| types.iter().any(|t| t.isEqualToString(&marker)))
+        })
+    }
 }
+
+/// 「通用剪贴板」（同一个 Apple 账户的设备之间）同步来的内容在剪贴板里带的标记类型。
+const REMOTE_CLIPBOARD_TYPE: &str = "com.apple.is-remote-clipboard";
 
 #[cfg(test)]
 mod tests {
@@ -1112,6 +1125,26 @@ mod tests {
         if let Some(t) = before {
             cb.set_text(&t).unwrap();
         }
+    }
+
+    /// 会改写系统剪贴板，默认不运行：cargo test -p flow-platform -- --ignored
+    #[test]
+    #[ignore]
+    fn content_synced_from_another_device_is_recognized() {
+        let mut cb = MacClipboard;
+        let before = cb.get_text().unwrap();
+        cb.set_text("本机复制的").unwrap();
+        assert!(!cb.is_synced_from_another_device());
+        // 模拟通用剪贴板：内容之外多一个标记类型。
+        objc2::rc::autoreleasepool(|_| {
+            let pb = objc2_app_kit::NSPasteboard::generalPasteboard();
+            let marker = objc2_foundation::NSString::from_str(REMOTE_CLIPBOARD_TYPE);
+            let data = objc2_foundation::NSData::with_bytes(b"1");
+            assert!(pb.setData_forType(Some(&data), &marker));
+        });
+        assert!(cb.is_synced_from_another_device());
+        cb.set_text(before.as_deref().unwrap_or("")).unwrap();
+        assert!(!cb.is_synced_from_another_device());
     }
 
     /// 会改写系统剪贴板，默认不运行：cargo test -p flow-platform -- --ignored

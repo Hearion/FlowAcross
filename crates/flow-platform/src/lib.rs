@@ -728,6 +728,12 @@ pub trait ClipboardAccess: Send {
     fn set_image(&mut self, image: &ClipboardImage) -> Result<(), PlatformError>;
     /// 剪贴板变化计数（macOS changeCount / Windows GetClipboardSequenceNumber），用于检测变化。
     fn change_count(&self) -> u64;
+    /// 剪贴板现在的内容不是在这台电脑上复制的，而是系统从用户的另一台设备同步来的
+    /// （macOS 的「通用剪贴板」）。这种内容还没真正传过来，一读就会让系统去那台设备上取，
+    /// 所以调用方看到它时既不读、也不当成本机的复制往外发。只查类型，不触发传输。
+    fn is_synced_from_another_device(&mut self) -> bool {
+        false
+    }
 }
 
 /// 准备好写入剪贴板的图片。Windows 上要先把 PNG 解成位图，大图要几十到几百毫秒：

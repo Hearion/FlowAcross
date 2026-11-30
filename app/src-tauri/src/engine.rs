@@ -3875,6 +3875,18 @@ impl Engine {
                 if first {
                     continue;
                 }
+                // 这次变化不是本机复制的，是系统从用户的另一台设备同步来的（macOS 的通用剪贴板）：
+                // 当它没发生。读它会让系统立刻去那台设备上把内容取过来（键鼠还没过来就开始传），
+                // 再当成本机的复制发出去，两台电脑就把同一份文件来回传。那台设备上的流界自己会发
+                // 清单过来，已经收到的清单也照旧留着，键鼠过来时再取。
+                if cb
+                    .access
+                    .as_mut()
+                    .is_some_and(|a| a.is_synced_from_another_device())
+                {
+                    debug!("剪贴板内容是系统从另一台设备同步来的，不读取");
+                    continue;
+                }
                 // 本机剪贴板换了内容：收到的文件清单作废，正在接收的文件收完后也不再写入剪贴板。
                 let (epoch, withdrawn) = {
                     let mut f = self.inner.files.lock().expect("files");
