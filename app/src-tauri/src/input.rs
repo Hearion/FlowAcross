@@ -141,6 +141,26 @@ pub type CapsProbe = Box<dyn Fn() -> Option<bool> + Send>;
 
 /// 光标移到距离边缘不足 1 个逻辑点、且还在朝边缘移动时，视为"推出边缘"。
 /// 系统会把光标限制在屏幕内，贴边后继续推可能没有位移，所以到达最后一列像素就算数。
+/// 系统把光标挡在屏幕边上时，报来的坐标离边界还差不到 1 个点（右、下边是最后一列/行）。
+/// 这时把它当成正贴在边上，否则一停手（或者沿边滑动）就判断成"离开了边缘"，
+/// 贴边停留的计时被清掉，永远等不到切换。
+fn pin_to_edge(rect: flow_core::Rect, p: Point) -> Point {
+    use flow_core::geometry::EDGE_EPSILON;
+    let snap = |v: f64, lo: f64, hi: f64| {
+        if v <= lo + 1.0 {
+            lo
+        } else if v >= hi - 1.0 {
+            hi - EDGE_EPSILON
+        } else {
+            v
+        }
+    };
+    Point::new(
+        snap(p.x, rect.left(), rect.right()),
+        snap(p.y, rect.top(), rect.bottom()),
+    )
+}
+
 fn nudge(rect: flow_core::Rect, p: Point, dx: f64, dy: f64) -> (f64, f64) {
     let mut d = (dx, dy);
     if dx > 0.0 && p.x + dx >= rect.right() - 1.0 {
@@ -481,6 +501,7 @@ impl Controller {
             self.switcher.reset();
             return;
         }
+        let p = pin_to_edge(r, p);
         let (dx, dy) = nudge(d.rect, p, dx, dy);
         let mut vc = VirtualCursor::new(d.id.clone(), p);
         let contact = vc
@@ -1508,5 +1529,40 @@ mod tests {
         std::thread::sleep(Duration::from_millis(40));
         r.ctl.tick();
         assert_eq!(r.ctl.active_device(), Some(&dev("p")));
+    }
+
+    /// 停手时鼠标还会报几个没有往右推的小位移（纵向抖动、位移为 0）。
+    /// 系统把光标钉在最右一列（离右边界差 1 个点），这些事件不能把停留计时清掉。
+    #[test]
+    fn dwell_survives_jitter_while_pinned_at_local_edge() {
+        let mut r = rig(SwitchPolicy {
+            dwell_ms: 30,
+            ..Default::default()
+        });
+        r.ctl.handle(mv(1439.0, 400.0, 5.0, 0.0));
+        r.ctl.handle(mv(1439.0, 401.0, 0.0, 1.0));
+        r.ctl.handle(mv(1439.0, 401.0, 0.0, 0.0));
+        assert_eq!(r.ctl.active_device(), None);
+        std::thread::sleep(Duration::from_millis(40));
+        r.ctl.tick();
+        assert_eq!(r.ctl.active_device(), Some(&dev("p")));
+    }
+
+    /// 从远端推回本机同样要停够时间，不能一碰边就回来。
+    #[test]
+    fn dwell_applies_when_returning_from_remote() {
+        let mut r = rig(SwitchPolicy {
+            dwell_ms: 30,
+            ..Default::default()
+        });
+        assert!(r.ctl.switch_to_device(&dev("p")));
+        r.ctl.handle(mv(0.0, 0.0, -3000.0, 0.0));
+        r.ctl.handle(mv(0.0, 0.0, -5.0, 0.0));
+        r.ctl.handle(mv(0.0, 0.0, 0.0, 1.0));
+        r.ctl.tick();
+        assert_eq!(r.ctl.active_device(), Some(&dev("p")));
+        std::thread::sleep(Duration::from_millis(40));
+        r.ctl.tick();
+        assert_eq!(r.ctl.active_device(), None);
     }
 }
