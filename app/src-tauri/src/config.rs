@@ -5,6 +5,7 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 
 use flow_core::hotkeys::Hotkeys;
+use flow_core::i18n::LangPref;
 use flow_core::keys::WinToMacKeys;
 use flow_core::layout::{DeviceId, EdgeMapping};
 use flow_core::protocol::{DisplayInfo, Os};
@@ -87,6 +88,8 @@ pub struct Settings {
     /// 文件和图片传输的限速，KB/s，0 为不限速。带宽不够时传文件会挤占键鼠的数据，鼠标发卡。
     /// 收发两端各按自己的设置限速，所以任何一台设了都管用，都设了取小的。
     pub transfer_limit_kb: u32,
+    /// 界面语言：跟随系统（中文系统用中文，其他用英文）、中文或英文。
+    pub language: LangPref,
 }
 
 /// 滚轮速度的可调范围（百分比）。
@@ -146,6 +149,7 @@ impl Default for Settings {
             auto_lock_apps: Vec::new(),
             menu_bar_latency: false,
             transfer_limit_kb: 0,
+            language: LangPref::Auto,
         }
     }
 }
@@ -202,13 +206,15 @@ impl LoadProblem {
     /// 给用户看的说明（原因 + 处理建议）。
     pub fn message(&self) -> String {
         match &self.backup {
-            Some(b) => format!(
+            Some(b) => flow_core::tr!(
                 "配置文件损坏，无法读取（{}）。已把原文件备份为 {}，配对的设备和布局需要重新设置。",
+                "The settings file is damaged and couldn't be read ({}). The original was backed up as {}. Paired devices and the layout need to be set up again.",
                 self.reason,
                 b.display()
             ),
-            None => format!(
+            None => flow_core::tr!(
                 "配置文件无法读取（{}），也无法备份。为了不覆盖原文件，这次运行的设置不会保存。请检查流界数据文件夹的权限后重新打开流界。",
+                "The settings file couldn't be read ({}) or backed up. To avoid overwriting the original, settings won't be saved during this run. Check the permissions of the FlowAcross data folder, then reopen FlowAcross.",
                 self.reason
             ),
         }

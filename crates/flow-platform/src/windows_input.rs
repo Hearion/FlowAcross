@@ -232,7 +232,12 @@ impl InputCapture for WinCapture {
         let thread = std::thread::Builder::new()
             .name("flowacross-input-hook".into())
             .spawn(move || run_hooks(tx))
-            .map_err(|e| PlatformError::Os(format!("无法创建输入线程：{e}")))?;
+            .map_err(|e| {
+                PlatformError::Os(flow_core::tr!(
+                    "无法创建输入线程：{e}",
+                    "Couldn't create the input thread: {e}"
+                ))
+            })?;
         match rx.recv() {
             Ok(Ok(id)) => {
                 self.thread_id = Some(id);
@@ -244,7 +249,10 @@ impl InputCapture for WinCapture {
                 *HANDLER.lock().unwrap_or_else(|e| e.into_inner()) = None;
                 Err(e)
             }
-            Err(_) => Err(PlatformError::Os("输入线程意外退出".into())),
+            Err(_) => Err(PlatformError::Os(
+                flow_core::i18n::tr("输入线程意外退出", "The input thread exited unexpectedly")
+                    .into(),
+            )),
         }
     }
 
@@ -331,7 +339,13 @@ fn run_hooks(ready: mpsc::Sender<Result<u32, PlatformError>>) {
             PM_NOREMOVE,
         );
         let Some(mut hooks) = Hooks::install() else {
-            let _ = ready.send(Err(PlatformError::Os("安装键鼠钩子失败".into())));
+            let _ = ready.send(Err(PlatformError::Os(
+                flow_core::i18n::tr(
+                    "安装键鼠钩子失败",
+                    "Couldn't install the keyboard and mouse hooks",
+                )
+                .into(),
+            )));
             return;
         };
         let foreground = SetWinEventHook(
@@ -466,7 +480,7 @@ pub(crate) fn send(inputs: &[INPUT]) -> Result<(), PlatformError> {
         Ok(())
     } else {
         Err(PlatformError::Os(
-            "SendInput 被系统拦截（目标窗口可能以管理员身份运行）".into(),
+            flow_core::i18n::tr("SendInput 被系统拦截（目标窗口可能以管理员身份运行）", "SendInput was blocked by the system (the target window may be running as administrator)").into(),
         ))
     }
 }
@@ -612,7 +626,13 @@ impl OpenClipboardGuard {
             }
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
-        Err(PlatformError::Os("剪贴板正被其他程序占用".into()))
+        Err(PlatformError::Os(
+            flow_core::i18n::tr(
+                "剪贴板正被其他程序占用",
+                "The clipboard is in use by another app",
+            )
+            .into(),
+        ))
     }
 }
 
@@ -770,7 +790,9 @@ impl crate::ClipboardAccess for WinClipboard {
             if written {
                 Ok(())
             } else {
-                Err(PlatformError::Os("写入剪贴板失败".into()))
+                Err(PlatformError::Os(
+                    flow_core::i18n::tr("写入剪贴板失败", "Couldn't write to the clipboard").into(),
+                ))
             }
         }
     }
@@ -833,18 +855,32 @@ unsafe fn set_clipboard_bytes(format: u32, data: &[u8]) -> Result<(), PlatformEr
     unsafe {
         let mem = GlobalAlloc(GMEM_MOVEABLE, data.len());
         if mem.is_null() {
-            return Err(PlatformError::Os("分配剪贴板内存失败".into()));
+            return Err(PlatformError::Os(
+                flow_core::i18n::tr(
+                    "分配剪贴板内存失败",
+                    "Couldn't allocate memory for the clipboard",
+                )
+                .into(),
+            ));
         }
         let ptr = GlobalLock(mem) as *mut u8;
         if ptr.is_null() {
             GlobalFree(mem);
-            return Err(PlatformError::Os("分配剪贴板内存失败".into()));
+            return Err(PlatformError::Os(
+                flow_core::i18n::tr(
+                    "分配剪贴板内存失败",
+                    "Couldn't allocate memory for the clipboard",
+                )
+                .into(),
+            ));
         }
         std::ptr::copy_nonoverlapping(data.as_ptr(), ptr, data.len());
         GlobalUnlock(mem);
         if SetClipboardData(format, mem).is_null() {
             GlobalFree(mem);
-            return Err(PlatformError::Os("写入剪贴板失败".into()));
+            return Err(PlatformError::Os(
+                flow_core::i18n::tr("写入剪贴板失败", "Couldn't write to the clipboard").into(),
+            ));
         }
     }
     Ok(())

@@ -62,9 +62,12 @@ impl Identity {
             Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
             Err(e) => Err(std::io::Error::new(
                 e.kind(),
-                format!(
+                flow_core::tr!(
                     "无法读取设备身份文件 {}（{e}）。为了不丢失已配对的设备，没有重新生成身份；\
                      请检查这个文件的权限、是否被安全软件拦截，然后重新打开流界。",
+                    "Couldn't read the device identity file {} ({e}). To avoid losing your paired devices, \
+                     a new identity wasn't generated. Check this file's permissions and whether security \
+                     software is blocking it, then reopen FlowAcross.",
                     path.display()
                 ),
             )),

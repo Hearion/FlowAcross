@@ -62,15 +62,29 @@ delegate_noop!(State: ZwlrOutputPowerManagerV1);
 /// 合成器没有这个协议、或者一块屏幕都没有时返回"不支持"。
 fn output_power(set: Option<bool>) -> Result<Vec<Option<bool>>, PlatformError> {
     let conn = linux_wl::connect()?;
-    let (globals, mut queue): (GlobalList, EventQueue<State>) =
-        registry_queue_init(&conn).map_err(|e| os_err("读取 Wayland 全局对象失败", e))?;
+    let (globals, mut queue): (GlobalList, EventQueue<State>) = registry_queue_init(&conn)
+        .map_err(|e| {
+            os_err(
+                flow_core::i18n::tr(
+                    "读取 Wayland 全局对象失败",
+                    "Couldn't read the Wayland globals",
+                ),
+                e,
+            )
+        })?;
     let qh = queue.handle();
     let Ok(manager) = globals.bind::<ZwlrOutputPowerManagerV1, _, _>(&qh, 1..=1, ()) else {
-        return Err(PlatformError::Unsupported("点亮屏幕"));
+        return Err(PlatformError::Unsupported(flow_core::i18n::tr(
+            "点亮屏幕",
+            "waking the screen",
+        )));
     };
     let outputs = globals_of(&globals, "wl_output");
     if outputs.is_empty() {
-        return Err(PlatformError::Unsupported("点亮屏幕"));
+        return Err(PlatformError::Unsupported(flow_core::i18n::tr(
+            "点亮屏幕",
+            "waking the screen",
+        )));
     }
     let mut state = State {
         on: vec![None; outputs.len()],
@@ -86,9 +100,15 @@ fn output_power(set: Option<bool>) -> Result<Vec<Option<bool>>, PlatformError> {
     // （或被拒绝）为止。只查询时往返一次就够。
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(1);
     loop {
-        queue
-            .roundtrip(&mut state)
-            .map_err(|e| os_err("和 Wayland 合成器通信失败", e))?;
+        queue.roundtrip(&mut state).map_err(|e| {
+            os_err(
+                flow_core::i18n::tr(
+                    "和 Wayland 合成器通信失败",
+                    "Couldn't communicate with the Wayland compositor",
+                ),
+                e,
+            )
+        })?;
         let settled = match set {
             Some(want) => state.on.iter().all(|m| m.is_none_or(|on| on == want)),
             None => true,
@@ -105,7 +125,10 @@ fn output_power(set: Option<bool>) -> Result<Vec<Option<bool>>, PlatformError> {
 pub fn wake_display() -> Result<(), PlatformError> {
     let after = output_power(Some(true))?;
     if after.iter().all(Option::is_none) {
-        return Err(PlatformError::Unsupported("点亮屏幕"));
+        return Err(PlatformError::Unsupported(flow_core::i18n::tr(
+            "点亮屏幕",
+            "waking the screen",
+        )));
     }
     Ok(())
 }

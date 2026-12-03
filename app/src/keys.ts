@@ -4,6 +4,7 @@
 // 换了键盘布局、开着输入法都不影响。
 
 import type { KeyCombo } from "./types";
+import { t } from "./i18n";
 import { isMac } from "./ui";
 
 /** 修饰键位掩码，与 flow-core keys::Modifiers 一致。 */
@@ -66,11 +67,11 @@ for (let i = 1; i <= 9; i++) CODE_TO_HID[`Numpad${i}`] = 0x58 + i;
 
 /** HID 键码 → 显示的名字。 */
 const HID_LABEL: Record<number, string> = {
-  0x28: "回车",
+  0x28: t("回车", isMac ? "Return" : "Enter"),
   0x29: "Esc",
-  0x2a: "退格",
+  0x2a: t("退格", "Backspace"),
   0x2b: "Tab",
-  0x2c: "空格",
+  0x2c: t("空格", "Space"),
   0x2d: "-",
   0x2e: "=",
   0x2f: "[",
@@ -97,27 +98,27 @@ const HID_LABEL: Record<number, string> = {
   0x51: "↓",
   0x52: "↑",
   0x53: "Num Lock",
-  0x54: "小键盘 /",
-  0x55: "小键盘 *",
-  0x56: "小键盘 -",
-  0x57: "小键盘 +",
-  0x58: "小键盘回车",
-  0x62: "小键盘 0",
-  0x63: "小键盘 .",
-  0x67: "小键盘 =",
+  0x54: t("小键盘 /", "Num /"),
+  0x55: t("小键盘 *", "Num *"),
+  0x56: t("小键盘 -", "Num -"),
+  0x57: t("小键盘 +", "Num +"),
+  0x58: t("小键盘回车", "Num Enter"),
+  0x62: t("小键盘 0", "Num 0"),
+  0x63: t("小键盘 .", "Num ."),
+  0x67: t("小键盘 =", "Num ="),
   0x64: "ISO \\",
-  0x65: "菜单键",
+  0x65: t("菜单键", "Menu"),
 };
 for (let i = 0; i < 26; i++) HID_LABEL[0x04 + i] = String.fromCharCode(65 + i);
 for (let i = 1; i <= 9; i++) HID_LABEL[0x1d + i] = String(i);
 HID_LABEL[0x27] = "0";
 for (let i = 1; i <= 12; i++) HID_LABEL[0x39 + i] = `F${i}`;
 for (let i = 13; i <= 20; i++) HID_LABEL[0x68 + (i - 13)] = `F${i}`;
-for (let i = 1; i <= 9; i++) HID_LABEL[0x58 + i] = `小键盘 ${i}`;
+for (let i = 1; i <= 9; i++) HID_LABEL[0x58 + i] = t(`小键盘 ${i}`, `Num ${i}`);
 
 /** 主键的名字；表里没有的键显示成键码，至少能认出来是哪一条。 */
 export function keyLabel(hid: number): string {
-  return HID_LABEL[hid] ?? `键 0x${hid.toString(16).toUpperCase()}`;
+  return HID_LABEL[hid] ?? t(`键 0x${hid.toString(16).toUpperCase()}`, `Key 0x${hid.toString(16).toUpperCase()}`);
 }
 
 /**
@@ -166,4 +167,7 @@ export function isTrigger(c: KeyCombo): boolean {
 }
 
 /** 为什么这组键不能当触发键（给用户看的话）。 */
-export const TRIGGER_RULE = `要带上 ${isMac ? "⌃、⌥ 或 ⌘" : "Ctrl、Alt 或 Win"} 中的至少一个（F1–F20 可以单独用）`;
+export const TRIGGER_RULE = t(
+  `要带上 ${isMac ? "⌃、⌥ 或 ⌘" : "Ctrl、Alt 或 Win"} 中的至少一个（F1–F20 可以单独用）`,
+  `Include at least one of ${isMac ? "⌃, ⌥, or ⌘" : "Ctrl, Alt, or Win"} (F1–F20 can be used alone)`,
+);

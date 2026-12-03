@@ -23,6 +23,9 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
+use flow_core::i18n::tr;
+use flow_core::tr;
+
 use crate::engine::Engine;
 
 /// 启动后等一会儿再检查，避开启动时的连接和权限检测。
@@ -160,7 +163,11 @@ fn root_install_script(ext: &str, install: &str) -> String {
 /// 失败时返回给用户看的原因。
 fn install_with_package_manager(kind: InstallKind, bytes: &[u8]) -> Result<(), String> {
     let Some((ext, install)) = package_install(kind) else {
-        return Err("这种安装方式不支持自动安装".into());
+        return Err(tr(
+            "这种安装方式不支持自动安装",
+            "This kind of installation doesn't support automatic updates",
+        )
+        .into());
     };
     let mut child = Command::new("pkexec")
         .args(["/bin/sh", "-c", &root_install_script(ext, install)])
@@ -168,29 +175,53 @@ fn install_with_package_manager(kind: InstallKind, bytes: &[u8]) -> Result<(), S
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|e| format!("系统里没有 pkexec，无法请求管理员授权（{e}）"))?;
+        .map_err(|e| {
+            tr!(
+                "系统里没有 pkexec，无法请求管理员授权（{e}）",
+                "pkexec isn't available on this system, so administrator authorization can't be requested ({e})"
+            )
+        })?;
     // 用户取消授权时对方不读，写入会失败：以退出码为准。
     if let Some(mut stdin) = child.stdin.take() {
         let _ = stdin.write_all(bytes);
     }
-    let out = child
-        .wait_with_output()
-        .map_err(|e| format!("等待安装结束时出错（{e}）"))?;
+    let out = child.wait_with_output().map_err(|e| {
+        tr!(
+            "等待安装结束时出错（{e}）",
+            "something went wrong while waiting for the installation to finish ({e})"
+        )
+    })?;
     if out.status.success() {
         return Ok(());
     }
     let stderr = String::from_utf8_lossy(&out.stderr);
     tracing::warn!(code = ?out.status.code(), %stderr, "包管理器安装更新失败");
     Err(match out.status.code() {
-        Some(126) => "没有授权，已取消安装".into(),
+        Some(126) => tr(
+            "没有授权，已取消安装",
+            "authorization wasn't given, so the installation was canceled",
+        )
+        .into(),
         Some(127) => {
-            "没有拿到管理员授权：这个桌面可能没有运行 polkit 认证代理（Sway、Hyprland 上要自己启动一个）".into()
+            tr(
+                "没有拿到管理员授权：这个桌面可能没有运行 polkit 认证代理（Sway、Hyprland 上要自己启动一个）",
+                "couldn't get administrator authorization: this desktop may not be running a polkit authentication agent (on Sway or Hyprland you need to start one yourself)",
+            )
+            .into()
         }
         _ => {
             let last = stderr.lines().rev().find(|l| !l.trim().is_empty());
             match last {
-                Some(l) => format!("包管理器报错：{}", l.trim()),
-                None => "包管理器没有装上".into(),
+                Some(l) => tr!(
+                    "包管理器报错：{}",
+                    "the package manager reported an error: {}",
+                    l.trim()
+                ),
+                None => tr(
+                    "包管理器没有装上",
+                    "the package manager couldn't install it",
+                )
+                .into(),
             }
         }
     })
@@ -199,12 +230,22 @@ fn install_with_package_manager(kind: InstallKind, bytes: &[u8]) -> Result<(), S
 /// 手动安装的办法（自动安装不成时附在提示后面）。
 fn manual_hint(kind: InstallKind) -> &'static str {
     match kind {
-        InstallKind::Deb => "也可以到下载页下载 .deb，用 sudo apt install ./文件名.deb 安装。",
-        InstallKind::Pacman => "也可以到下载页下载 .pkg.tar.zst，用 sudo pacman -U 文件名 安装。",
-        InstallKind::AppImage => {
-            "请确认 AppImage 文件所在的文件夹可以写入；也可以到下载页下载新的 AppImage 替换它。"
-        }
-        _ => "可以到下载页下载安装包手动安装。",
+        InstallKind::Deb => tr(
+            "也可以到下载页下载 .deb，用 sudo apt install ./文件名.deb 安装。",
+            "You can also download the .deb from the download page and install it with sudo apt install ./filename.deb.",
+        ),
+        InstallKind::Pacman => tr(
+            "也可以到下载页下载 .pkg.tar.zst，用 sudo pacman -U 文件名 安装。",
+            "You can also download the .pkg.tar.zst from the download page and install it with sudo pacman -U filename.",
+        ),
+        InstallKind::AppImage => tr(
+            "请确认 AppImage 文件所在的文件夹可以写入；也可以到下载页下载新的 AppImage 替换它。",
+            "Make sure the folder containing the AppImage file is writable, or download a new AppImage from the download page and replace it.",
+        ),
+        _ => tr(
+            "可以到下载页下载安装包手动安装。",
+            "You can download the installer from the download page and install it manually.",
+        ),
     }
 }
 
@@ -280,23 +321,35 @@ async fn check_manifest(
         builder = builder.target(target);
     }
     if let Some(endpoint) = endpoint {
-        let url = tauri::Url::parse(endpoint).map_err(|e| format!("更新地址无效：{e}"))?;
+        let url = tauri::Url::parse(endpoint)
+            .map_err(|e| tr!("更新地址无效：{e}", "The update address is invalid: {e}"))?;
         builder = builder
             .endpoints(vec![url])
-            .map_err(|e| format!("更新地址无效：{e}"))?;
+            .map_err(|e| tr!("更新地址无效：{e}", "The update address is invalid: {e}"))?;
     }
-    let updater = builder
-        .build()
-        .map_err(|e| format!("更新功能初始化失败：{e}"))?;
+    let updater = builder.build().map_err(|e| {
+        tr!(
+            "更新功能初始化失败：{e}",
+            "Couldn't set up the updater: {e}"
+        )
+    })?;
     updater.check().await.map_err(|e| {
         tracing::warn!(error = %e, beta = endpoint.is_some(), "检查更新失败");
         use tauri_plugin_updater::Error;
         match e {
             // 清单读到了，只是里面没有这台电脑能用的安装包（比如这种处理器架构没有发布）：不是网络问题。
             Error::TargetNotFound(_) | Error::TargetsNotFound(_) => {
-                "最新版本没有提供适用于这台电脑的更新包，请到下载页查看。".to_string()
+                tr(
+                    "最新版本没有提供适用于这台电脑的更新包，请到下载页查看。",
+                    "The latest version doesn't include an update package for this computer. Please check the download page.",
+                )
+                .to_string()
             }
-            _ => "检查更新失败，请检查网络后重试。".to_string(),
+            _ => tr(
+                "检查更新失败，请检查网络后重试。",
+                "Couldn't check for updates. Check your network and try again.",
+            )
+            .to_string(),
         }
     })
 }
@@ -346,12 +399,23 @@ pub async fn install_update(app: AppHandle, engine: State<'_, Engine>) -> Result
         .lock()
         .expect("pending update")
         .clone();
-    let update =
-        pending.ok_or_else(|| UpdateError::new("没有可安装的更新，请先检查更新。".into()))?;
+    let update = pending.ok_or_else(|| {
+        UpdateError::new(
+            tr(
+                "没有可安装的更新，请先检查更新。",
+                "There's no update to install. Check for updates first.",
+            )
+            .into(),
+        )
+    })?;
     let kind = install_kind();
     if kind == InstallKind::Manual {
         return Err(UpdateError::new(
-            "这份流界不是用官方安装包装的，不能自动更新。请到下载页下载新版本后手动安装。".into(),
+            tr(
+                "这份流界不是用官方安装包装的，不能自动更新。请到下载页下载新版本后手动安装。",
+                "This copy of FlowAcross wasn't installed from an official installer, so it can't update automatically. Download the new version from the download page and install it manually.",
+            )
+            .into(),
         ));
     }
     tracing::info!(version = %update.version, ?kind, "开始下载更新");
@@ -375,7 +439,13 @@ pub async fn install_update(app: AppHandle, engine: State<'_, Engine>) -> Result
         .await
         .map_err(|e| {
             tracing::warn!(error = %e, "下载更新失败");
-            UpdateError::new("下载更新失败，请检查网络后重试。".into())
+            UpdateError::new(
+                tr(
+                    "下载更新失败，请检查网络后重试。",
+                    "Couldn't download the update. Check your network and try again.",
+                )
+                .into(),
+            )
         })?;
 
     if kind != InstallKind::Bundled {
@@ -390,8 +460,9 @@ pub async fn install_update(app: AppHandle, engine: State<'_, Engine>) -> Result
         .unwrap_or_else(|e| Err(e.to_string()));
         if let Err(e) = installed {
             tracing::error!(error = %e, "安装更新失败");
-            return Err(UpdateError::new(format!(
+            return Err(UpdateError::new(tr!(
                 "安装更新没有成功：{e}。流界仍在运行，不影响使用。{}",
+                "The update wasn't installed: {e}. FlowAcross is still running and works as usual. {}",
                 manual_hint(kind)
             )));
         }
@@ -410,8 +481,9 @@ pub async fn install_update(app: AppHandle, engine: State<'_, Engine>) -> Result
     if let Err(e) = update.install(bytes) {
         tracing::error!(error = %e, "安装更新失败");
         return Err(UpdateError {
-            message: format!(
-                "安装更新失败（{e}）。键鼠共享已停止，请重新打开流界；如果仍然失败，可以从发布页下载安装包手动安装。"
+            message: tr!(
+                "安装更新失败（{e}）。键鼠共享已停止，请重新打开流界；如果仍然失败，可以从发布页下载安装包手动安装。",
+                "Couldn't install the update ({e}). Keyboard and mouse sharing has stopped, so please reopen FlowAcross. If it still fails, download the installer from the releases page and install it manually."
             ),
             restart: true,
         });

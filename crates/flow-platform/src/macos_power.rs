@@ -39,7 +39,10 @@ static KEEP_AWAKE: Mutex<Option<u32>> = Mutex::new(None);
 
 /// 点亮屏幕：向系统声明"用户有操作"，效果和碰一下键盘相同，同时重置自动熄屏的计时。
 pub fn wake_display() -> Result<(), PlatformError> {
-    let name = CFString::new("流界：其他电脑的键鼠来到本机");
+    let name = CFString::new(flow_core::i18n::tr(
+        "流界：其他电脑的键鼠来到本机",
+        "FlowAcross: keyboard and mouse from another computer arrived on this computer",
+    ));
     let mut id = ACTIVITY.lock().expect("activity");
     // SAFETY: name 在调用期间有效，id 指向有效的 u32。
     let r = unsafe {
@@ -48,8 +51,9 @@ pub fn wake_display() -> Result<(), PlatformError> {
     if r == 0 {
         Ok(())
     } else {
-        Err(PlatformError::Os(format!(
-            "系统没有接受点亮屏幕的请求（IOKit 错误 {r:#x}）"
+        Err(PlatformError::Os(flow_core::tr!(
+            "系统没有接受点亮屏幕的请求（IOKit 错误 {r:#x}）",
+            "The system didn't accept the request to wake the screen (IOKit error {r:#x})"
         )))
     }
 }
@@ -60,7 +64,10 @@ pub fn set_keep_awake(on: bool) -> Result<(), PlatformError> {
     match (on, *held) {
         (true, None) => {
             let kind = CFString::from_static_string("PreventUserIdleDisplaySleep");
-            let name = CFString::new("流界：连着其他电脑时保持屏幕常亮");
+            let name = CFString::new(flow_core::i18n::tr(
+                "流界：连着其他电脑时保持屏幕常亮",
+                "FlowAcross: keeping the screen awake while connected to other computers",
+            ));
             let mut id = 0u32;
             // SAFETY: 两个字符串在调用期间有效，id 指向有效的 u32。
             let r = unsafe {
@@ -72,8 +79,9 @@ pub fn set_keep_awake(on: bool) -> Result<(), PlatformError> {
                 )
             };
             if r != 0 {
-                return Err(PlatformError::Os(format!(
-                    "系统没有接受保持屏幕常亮的请求（IOKit 错误 {r:#x}）"
+                return Err(PlatformError::Os(flow_core::tr!(
+                    "系统没有接受保持屏幕常亮的请求（IOKit 错误 {r:#x}）",
+                    "The system didn't accept the request to keep the screen awake (IOKit error {r:#x})"
                 )));
             }
             *held = Some(id);

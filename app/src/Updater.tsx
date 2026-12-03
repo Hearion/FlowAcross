@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Progress } from "radix-ui";
 import { api } from "./api";
+import { t } from "./i18n";
 import type { UpdateError, UpdateInfo } from "./types";
 import { Appear, InfoIcon, WarnIcon } from "./ui";
 
@@ -106,15 +107,21 @@ export function installNote(info: UpdateInfo): string | null {
   switch (info.kind) {
     case "deb":
     case "pacman":
-      return "由系统的包管理器安装：下载完成后系统会弹出授权窗口，输入密码即可。取消的话流界照常运行。";
+      return t(
+        "由系统的包管理器安装：下载完成后系统会弹出授权窗口，输入密码即可。取消的话流界照常运行。",
+        "Installed by the system package manager: after the download, the system will ask for authorization. Enter your password to continue. If you cancel, FlowAcross keeps running as usual.",
+      );
     case "manual":
-      return "这份流界不是用官方安装包装的，不能自动安装。请到下载页下载新版本。";
+      return t(
+        "这份流界不是用官方安装包装的，不能自动安装。请到下载页下载新版本。",
+        "This copy of FlowAcross wasn't installed from an official package, so it can't update automatically. Get the new version from the download page.",
+      );
     default:
       return null;
   }
 }
 
-export function ProgressBar({ value, label = "进度" }: { value: number | null; label?: string }) {
+export function ProgressBar({ value, label = t("进度", "Progress") }: { value: number | null; label?: string }) {
   return (
     <Progress.Root className={`fa-transfer-track ${value === null ? "indeterminate" : ""}`} value={value === null ? null : Math.round(value * 100)} aria-label={label}>
       <Progress.Indicator className="fa-transfer-fill" style={value === null ? undefined : { transform: `scaleX(${value})` }} />
@@ -133,19 +140,20 @@ export function UpdateBanner({ updater }: { updater: Updater }) {
           <InfoIcon />
         </span>
         <span className="fa-notice-text">
-          流界 {info.version} 已发布。{installNote(info) ?? "更新时会先断开键鼠共享，安装完成后自动重新打开。"}
+          {t(`流界 ${info.version} 已发布。`, `FlowAcross ${info.version} is available. `)}
+          {installNote(info) ?? t("更新时会先断开键鼠共享，安装完成后自动重新打开。", "Updating disconnects keyboard and mouse sharing first, then reopens FlowAcross when the install finishes.")}
         </span>
         <span className="fa-notice-actions">
           <button className="fa-button" onClick={updater.dismiss}>
-            稍后
+            {t("稍后", "Later")}
           </button>
           {info.manual ? (
             <button className="fa-button primary" onClick={() => api.openDownloadPage()}>
-              打开下载页
+              {t("打开下载页", "Open download page")}
             </button>
           ) : (
             <button className="fa-button primary" onClick={updater.install}>
-              立即更新
+              {t("立即更新", "Update now")}
             </button>
           )}
         </span>
@@ -159,7 +167,12 @@ export function UpdateBanner({ updater }: { updater: Updater }) {
           <InfoIcon />
         </span>
         <span className="fa-notice-text">
-          {phase === "installing" ? "正在安装更新…" : `正在下载流界 ${info?.version ?? ""}${progress !== null ? `（${Math.round(progress * 100)}%）` : "…"}`}
+          {phase === "installing"
+            ? t("正在安装更新…", "Installing update…")
+            : t(
+                `正在下载流界 ${info?.version ?? ""}${progress !== null ? `（${Math.round(progress * 100)}%）` : "…"}`,
+                `Downloading FlowAcross ${info?.version ?? ""}${progress !== null ? ` (${Math.round(progress * 100)}%)` : "…"}`,
+              )}
           <ProgressBar value={phase === "installing" ? null : progress} />
         </span>
       </Appear>
@@ -176,11 +189,11 @@ export function UpdateBanner({ updater }: { updater: Updater }) {
         <span className="fa-notice-actions">
           {!needsRestart && (
             <button className="fa-button" onClick={updater.dismiss}>
-              关闭
+              {t("关闭", "Close")}
             </button>
           )}
           <button className="fa-button primary" onClick={needsRestart ? updater.restart : updater.install}>
-            {needsRestart ? "重新打开流界" : "重试"}
+            {needsRestart ? t("重新打开流界", "Reopen FlowAcross") : t("重试", "Retry")}
           </button>
         </span>
       </Appear>

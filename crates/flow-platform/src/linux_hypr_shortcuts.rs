@@ -108,10 +108,15 @@ pub(crate) fn set(shortcuts: Vec<LocalShortcut>) -> Result<(), PlatformError> {
         Ok(service) => service,
         Err(reason) => return Err(PlatformError::Os(reason.clone())),
     };
-    service
-        .tx
-        .send(Request::Set(shortcuts, None))
-        .map_err(|_| PlatformError::Os("Hyprland 快捷键线程已经停止".into()))
+    service.tx.send(Request::Set(shortcuts, None)).map_err(|_| {
+        PlatformError::Os(
+            flow_core::i18n::tr(
+                "Hyprland 快捷键线程已经停止",
+                "The Hyprland shortcut thread has stopped",
+            )
+            .into(),
+        )
+    })
 }
 
 /// 撤销全部注册（退出时调用，等绑定真的删掉再返回）。没启动过、或注册失败时什么都不做。
@@ -129,12 +134,19 @@ pub(crate) fn clear() {
 /// 一个处理设置变化（注册 / 撤销协议对象、改 Hyprland 的绑定）。
 fn start_service() -> Result<Service, String> {
     let conn = linux_wl::connect().map_err(|e| e.to_string())?;
-    let (globals, queue): (_, EventQueue<State>) =
-        registry_queue_init(&conn).map_err(|e| format!("读取 Wayland 协议列表失败：{e}"))?;
+    let (globals, queue): (_, EventQueue<State>) = registry_queue_init(&conn).map_err(|e| {
+        flow_core::tr!(
+            "读取 Wayland 协议列表失败：{e}",
+            "Couldn't read the list of Wayland protocols: {e}"
+        )
+    })?;
     let qh = queue.handle();
-    let manager: HyprlandGlobalShortcutsManagerV1 = globals
-        .bind(&qh, 1..=1, ())
-        .map_err(|e| format!("Hyprland 没有提供全局快捷键协议：{e}"))?;
+    let manager: HyprlandGlobalShortcutsManagerV1 = globals.bind(&qh, 1..=1, ()).map_err(|e| {
+        flow_core::tr!(
+            "Hyprland 没有提供全局快捷键协议：{e}",
+            "Hyprland doesn't provide the global shortcuts protocol: {e}"
+        )
+    })?;
     let style = detect_style()?;
     let (tx, rx) = mpsc::channel();
 
@@ -163,12 +175,22 @@ fn start_service() -> Result<Service, String> {
                 }
             }
         })
-        .map_err(|e| format!("启动 Hyprland 快捷键线程失败：{e}"))?;
+        .map_err(|e| {
+            flow_core::tr!(
+                "启动 Hyprland 快捷键线程失败：{e}",
+                "Couldn't start the Hyprland shortcut thread: {e}"
+            )
+        })?;
 
     thread::Builder::new()
         .name("flowacross-hypr-bind".into())
         .spawn(move || command_loop(conn, manager, qh, style, rx))
-        .map_err(|e| format!("启动 Hyprland 绑定线程失败：{e}"))?;
+        .map_err(|e| {
+            flow_core::tr!(
+                "启动 Hyprland 绑定线程失败：{e}",
+                "Couldn't start the Hyprland binding thread: {e}"
+            )
+        })?;
 
     Ok(Service { tx })
 }
@@ -421,8 +443,9 @@ fn detect_style() -> Result<BindStyle, String> {
     match hyprctl(&["eval", "return 1"]) {
         Ok(out) if !out.contains("unknown request") => Ok(BindStyle::Lua),
         Ok(_) => Ok(BindStyle::Classic),
-        Err(e) => Err(format!(
-            "找不到可用的 hyprctl（Hyprland 的命令行工具）：{e}"
+        Err(e) => Err(flow_core::tr!(
+            "找不到可用的 hyprctl（Hyprland 的命令行工具）：{e}",
+            "Couldn't find a working hyprctl (Hyprland's command-line tool): {e}"
         )),
     }
 }
@@ -444,7 +467,7 @@ fn hyprctl(args: &[&str]) -> Result<String, String> {
         let stderr = String::from_utf8_lossy(&out.stderr);
         let reason = stderr.trim();
         return Err(match reason.is_empty() {
-            true => format!("退出码 {}", out.status.code().unwrap_or(-1)),
+            true => flow_core::tr!("退出码 {}", "exit code {}", out.status.code().unwrap_or(-1)),
             false => reason.to_owned(),
         });
     }

@@ -1,6 +1,7 @@
 // 「文件传输」页：等待手动接收的文件、正在进行和最近结束的跨设备复制，以及剪贴板和限速的设置。
 
 import { api } from "./api";
+import { t } from "./i18n";
 import { ClipboardSetting, TransferLimitSetting } from "./SettingsControls";
 import type { FileOfferView, Settings, StateView, TransferView } from "./types";
 import { Appear, CloseIcon, FolderIcon, Tip, TransferIcon, isMac } from "./ui";
@@ -22,18 +23,21 @@ export function formatBytes(n: number): string {
   return `${v >= 100 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
 }
 
-function statusText(t: TransferView): string {
-  const progress = `${formatBytes(t.done)} / ${formatBytes(t.total)}`;
-  switch (t.status) {
+/** `folder`：接收目录的文件夹名（英文界面里用来说文件存在哪）。 */
+function statusText(x: TransferView, folder: string | null): string {
+  const progress = `${formatBytes(x.done)} / ${formatBytes(x.total)}`;
+  switch (x.status) {
     case "running":
-      return t.incoming ? `正在从${t.peer_name}接收，${progress}` : `正在发给${t.peer_name}，${progress}`;
+      return x.incoming ? t(`正在从${x.peer_name}接收，${progress}`, `Receiving from ${x.peer_name}, ${progress}`) : t(`正在发给${x.peer_name}，${progress}`, `Sending to ${x.peer_name}, ${progress}`);
     case "done":
-      if (!t.incoming) return `已发给${t.peer_name}`;
-      return t.pasteable ? `来自${t.peer_name}，${formatBytes(t.total)}` : "已收到，保存在下载文件夹的「流界」里";
+      if (!x.incoming) return t(`已发给${x.peer_name}`, `Sent to ${x.peer_name}`);
+      return x.pasteable
+        ? t(`来自${x.peer_name}，${formatBytes(x.total)}`, `From ${x.peer_name}, ${formatBytes(x.total)}`)
+        : t("已收到，保存在下载文件夹的「流界」里", folder ? `Received. Saved in "${folder}" in your Downloads folder` : "Received. Saved in your Downloads folder");
     case "canceled":
-      return "已取消";
+      return t("已取消", "Canceled");
     case "failed":
-      return t.error ?? "传输失败";
+      return x.error ?? t("传输失败", "Transfer failed");
   }
 }
 
@@ -46,47 +50,47 @@ function OfferCard({ offer }: { offer: FileOfferView }) {
         </span>
         <span>
           <strong>
-            {offer.peer_name}复制了「{offer.label}」
+            {t(`${offer.peer_name}复制了「${offer.label}」`, `${offer.peer_name} copied "${offer.label}"`)}
           </strong>
           <small>
-            共 {offer.files} 个文件，{formatBytes(offer.bytes)}。
-            {offer.bytes > AUTO_FETCH_LIMIT ? "超过 1 GB，需要手动接收。" : "还没有接收。"}
+            {t(`共 ${offer.files} 个文件，${formatBytes(offer.bytes)}。`, `${offer.files} file${offer.files === 1 ? "" : "s"}, ${formatBytes(offer.bytes)}. `)}
+            {offer.bytes > AUTO_FETCH_LIMIT ? t("超过 1 GB，需要手动接收。", "Over 1 GB, so you need to accept it manually.") : t("还没有接收。", "Not received yet.")}
           </small>
         </span>
       </div>
       <button className="fa-button primary" onClick={() => api.acceptFiles()}>
-        立即接收
+        {t("立即接收", "Accept now")}
       </button>
     </Appear>
   );
 }
 
-function TransferRow({ t }: { t: TransferView }) {
-  const running = t.status === "running";
-  const pct = t.total > 0 ? Math.min(1, t.done / t.total) : 1;
+function TransferRow({ t: x, folder }: { t: TransferView; folder: string | null }) {
+  const running = x.status === "running";
+  const pct = x.total > 0 ? Math.min(1, x.done / x.total) : 1;
   return (
-    <Appear motion="row" className={`fa-transfer-row ${t.status}`}>
+    <Appear motion="row" className={`fa-transfer-row ${x.status}`}>
       <span className="fa-transfer-icon">
-        <TransferIcon incoming={t.incoming} />
+        <TransferIcon incoming={x.incoming} />
       </span>
       <div className="fa-transfer-info">
         <div className="fa-transfer-name">
-          <Tip text={t.label}><span>{t.label}</span></Tip>
-          {t.status === "done" && t.pasteable && (
+          <Tip text={x.label}><span>{x.label}</span></Tip>
+          {x.status === "done" && x.pasteable && (
             <Appear as="span" motion="pop" className="fa-badge ok fa-transfer-complete">
-              可直接 {isMac ? "⌘V" : "Ctrl+V"} 粘贴
+              {t(`可直接 ${isMac ? "⌘V" : "Ctrl+V"} 粘贴`, `Ready to paste with ${isMac ? "⌘V" : "Ctrl+V"}`)}
             </Appear>
           )}
         </div>
-        <div className={`fa-transfer-sub ${t.status === "failed" ? "fa-danger-text" : ""}`}>{statusText(t)}</div>
-        {running && <ProgressBar value={pct} label={`「${t.label}」的传输进度`} />}
+        <div className={`fa-transfer-sub ${x.status === "failed" ? "fa-danger-text" : ""}`}>{statusText(x, folder)}</div>
+        {running && <ProgressBar value={pct} label={t(`「${x.label}」的传输进度`, `Transfer progress for "${x.label}"`)} />}
       </div>
       {running ? (
-        <button className="fa-button small" onClick={() => api.cancelTransfer(t.id)}>
-          取消
+        <button className="fa-button small" onClick={() => api.cancelTransfer(x.id)}>
+          {t("取消", "Cancel")}
         </button>
       ) : (
-        <Tip text="从列表中移除"><button className="fa-icon-button" aria-label={`从列表中移除「${t.label}」`} onClick={() => api.dismissTransfer(t.id)}>
+        <Tip text={t("从列表中移除", "Remove from list")}><button className="fa-icon-button" aria-label={t(`从列表中移除「${x.label}」`, `Remove "${x.label}" from list`)} onClick={() => api.dismissTransfer(x.id)}>
           <CloseIcon />
         </button></Tip>
       )}
@@ -96,25 +100,26 @@ function TransferRow({ t }: { t: TransferView }) {
 
 export function TransfersPage({ state, update, onError }: { state: StateView; update: (patch: Partial<Settings>) => void; onError: (msg: string) => void }) {
   const s = state.settings;
+  const folder = state.receive_dir?.split(/[\\/]/).filter(Boolean).pop() ?? null;
   return (
     <main className="fa-secondary-page fa-scroll">
       <div className="fa-secondary-content">
         <header className="fa-secondary-heading">
           <div>
-            <h1 className="fa-secondary-title">传输记录</h1>
+            <h1 className="fa-secondary-title">{t("传输记录", "Transfers")}</h1>
             <p className="fa-secondary-lead">
               {state.receive_dir ? (
                 <>
-                  局域网加密直传。接收目录 <code className="fa-selectable">{state.receive_dir}</code>
+                  {t("局域网加密直传。接收目录", "Encrypted and direct over your local network. Files are saved to")} <code className="fa-selectable">{state.receive_dir}</code>
                 </>
               ) : (
-                "找不到本机的下载文件夹，暂时无法接收文件。"
+                t("找不到本机的下载文件夹，暂时无法接收文件。", "Couldn't find this computer's Downloads folder, so files can't be received for now.")
               )}
             </p>
           </div>
           {state.receive_dir && (
             <button className="fa-button" onClick={() => api.openReceivedFiles().catch((e) => onError(String(e)))}>
-              <FolderIcon /> 打开文件夹
+              <FolderIcon /> {t("打开文件夹", "Open folder")}
             </button>
           )}
         </header>
@@ -124,13 +129,13 @@ export function TransfersPage({ state, update, onError }: { state: StateView; up
         <section className="fa-panel">
           <div className="fa-panel-header">
             <h2 className="fa-panel-title">
-              最近传输 <span className="fa-secondary-count">{state.transfers.length}</span>
+              {t("最近传输", "Recent transfers")} <span className="fa-secondary-count">{state.transfers.length}</span>
             </h2>
           </div>
           {state.transfers.length === 0 ? (
-            <p className="fa-empty-state">暂无传输记录。收到或发送文件后会显示在这里。</p>
+            <p className="fa-empty-state">{t("暂无传输记录。收到或发送文件后会显示在这里。", "No transfers yet. Files you send or receive will show up here.")}</p>
           ) : (
-            state.transfers.map((t) => <TransferRow key={t.id} t={t} />)
+            state.transfers.map((x) => <TransferRow key={x.id} t={x} folder={folder} />)
           )}
         </section>
 
@@ -140,10 +145,16 @@ export function TransfersPage({ state, update, onError }: { state: StateView; up
         </section>
 
         <p className="fa-note">
-          {"在一台电脑上复制文件后，把键鼠切到另一台，文件会自动传过去并放进它的剪贴板，在 Finder 或资源管理器里粘贴即可。" +
-            "传完之前粘贴的还是原来的内容。两边都需要流界 0.1.5 或更新版本。" +
-            "截图和复制的图片也一样，传过去后直接粘贴就是图片（两边都需要 0.2.0 或更新版本，否则粘贴出来是一个图片文件）。" +
-            "内容通过加密连接直接在电脑之间传输，不经过任何服务器。"}
+          {t(
+            "在一台电脑上复制文件后，把键鼠切到另一台，文件会自动传过去并放进它的剪贴板，在 Finder 或资源管理器里粘贴即可。" +
+              "传完之前粘贴的还是原来的内容。两边都需要流界 0.1.5 或更新版本。" +
+              "截图和复制的图片也一样，传过去后直接粘贴就是图片（两边都需要 0.2.0 或更新版本，否则粘贴出来是一个图片文件）。" +
+              "内容通过加密连接直接在电脑之间传输，不经过任何服务器。",
+            "Copy files on one computer, then switch the keyboard and mouse to another: the files are sent over automatically and placed on its clipboard, ready to paste in Finder or File Explorer. " +
+              "Until the transfer finishes, pasting gives you the previous clipboard content. Both sides need FlowAcross 0.1.5 or later. " +
+              "Screenshots and copied images work the same way and paste as images (both sides need 0.2.0 or later; otherwise they paste as an image file). " +
+              "Everything travels directly between your computers over an encrypted connection and never passes through a server.",
+          )}
         </p>
       </div>
     </main>

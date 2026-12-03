@@ -23,6 +23,7 @@ use flow_core::files::{
 };
 use flow_core::geometry::Point;
 use flow_core::hotkeys::Hotkeys;
+use flow_core::i18n::tr;
 use flow_core::keys::{InputEvent, KeyCode, Modifiers, PressedState, WinToMacKeys};
 use flow_core::layout::{DeviceId, Display, DisplayId, Layout, SharedLayout};
 use flow_core::pairing::{Nonce, PairingCode, commitment, device_id, sas_code, verify_commitment};
@@ -112,15 +113,25 @@ fn local_nets() -> Vec<LocalNet> {
     }
 }
 
+/// 配对时对方没有通过校验的提示。本机是被动方时也要显示，调用方靠和它比较来认出这种失败。
+fn pairing_forged_text(name: &str) -> String {
+    flow_core::tr!(
+        "与「{name}」配对时校验失败，可能有人在冒充对方。请确认两台电脑在可信的网络中，再重新配对。",
+        "Verification failed while pairing with \"{name}\": someone may be impersonating it. Make sure both computers are on a trusted network, then pair again."
+    )
+}
+
 /// 把键鼠切到一台停在锁屏界面的电脑时的提示。
 fn locked_notice(name: &str, os: Os) -> String {
     match os {
-        Os::MacOs | Os::Windows => format!(
+        Os::MacOs | Os::Windows => flow_core::tr!(
             "「{name}」停在锁屏界面，需要在那台电脑上用它自己的键盘解锁：{} 的锁屏界面不接受其他电脑发来的按键。",
+            "\"{name}\" is on its lock screen and has to be unlocked with its own keyboard: the {} lock screen doesn't accept keys sent from other computers.",
             if os == Os::MacOs { "macOS" } else { "Windows" }
         ),
-        Os::Linux | Os::Other => format!(
-            "「{name}」停在锁屏界面。可以直接输入密码试试；输不进去的话，需要在那台电脑上解锁。"
+        Os::Linux | Os::Other => flow_core::tr!(
+            "「{name}」停在锁屏界面。可以直接输入密码试试；输不进去的话，需要在那台电脑上解锁。",
+            "\"{name}\" is on its lock screen. Try typing the password; if that doesn't work, unlock it on that computer."
         ),
     }
 }
@@ -191,6 +202,8 @@ pub struct StateView {
     pub auth_prompt: Option<AuthPromptView>,
     /// 没拿到授权的事（`capture` / `inject`）：界面提示并给「重新授权」。下次需要时也会自动再问。
     pub auth_denied: Vec<&'static str>,
+    /// 界面实际使用的语言：`zh` / `en`（设置里的「跟随系统」已经按系统语言换算好）。
+    pub lang: &'static str,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -574,7 +587,7 @@ fn local_shortcuts(
         .map(|(i, m)| flow_platform::LocalShortcut {
             id: format!("mapping:{i}"),
             combo: m.trigger,
-            description: format!("流界：快捷键映射 {}", i + 1),
+            description: flow_core::tr!("流界：快捷键映射 {}", "FlowAcross: key mapping {}", i + 1),
         })
         .collect()
 }
@@ -616,11 +629,12 @@ fn local_shortcut(inner: &Weak<Inner>, id: &str) {
         .allow(engine.now_ms())
     {
         let target = match name.is_empty() {
-            true => "目标电脑".to_owned(),
-            false => format!("「{name}」"),
+            true => tr("目标电脑", "the target computer").to_owned(),
+            false => flow_core::tr!("「{name}」", "\"{name}\""),
         };
-        engine.notice(format!(
-            "快捷键映射没能发给{target}：可能刚刚断开，或者共享已暂停。"
+        engine.notice(flow_core::tr!(
+            "快捷键映射没能发给{target}：可能刚刚断开，或者共享已暂停。",
+            "Couldn't send the key mapping to {target}: it may have just disconnected, or sharing is paused."
         ));
     }
 }
@@ -798,23 +812,28 @@ fn platform_reason(e: &PlatformError) -> String {
 /// 权限会算在启动它的终端或编辑器上，系统设置的列表里看不到流界。
 fn permission_hint() -> Option<String> {
     // 只取决于程序自己的路径，运行期间不会变；每次刷新界面都会用到，算一次就够了。
-    static HINT: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
-    HINT.get_or_init(compute_permission_hint).clone()
-}
-
-fn compute_permission_hint() -> Option<String> {
-    if !cfg!(target_os = "macos") {
-        return None;
-    }
-    let exe = std::env::current_exe().ok()?;
-    if exe.to_string_lossy().contains(".app/Contents/MacOS/") {
+    static DEV_RUN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*DEV_RUN.get_or_init(runs_outside_app_bundle) {
         return None;
     }
     Some(
-        "当前以开发模式运行，系统会把权限算在启动流界的终端上（列表里显示为「终端」或你使用的编辑器），\
-         而不是流界本身。请在系统设置的「辅助功能」和「输入监控」里打开它的开关，然后重新运行 npm run tauri dev。"
-            .to_owned(),
+        tr(
+            "当前以开发模式运行，系统会把权限算在启动流界的终端上（列表里显示为「终端」或你使用的编辑器），\
+             而不是流界本身。请在系统设置的「辅助功能」和「输入监控」里打开它的开关，然后重新运行 npm run tauri dev。",
+            "FlowAcross is running in development mode, so macOS assigns its permissions to the terminal that started it \
+             (listed as \"Terminal\" or the editor you use) instead of FlowAcross itself. Turn that app on under \
+             Accessibility and Input Monitoring in System Settings, then run npm run tauri dev again.",
+        )
+        .to_owned(),
     )
+}
+
+/// macOS 上没有打包成 .app 运行（开发模式）。
+fn runs_outside_app_bundle() -> bool {
+    if !cfg!(target_os = "macos") {
+        return false;
+    }
+    std::env::current_exe().is_ok_and(|exe| !exe.to_string_lossy().contains(".app/Contents/MacOS/"))
 }
 
 pub fn parse_permission(kind: &str) -> Option<Permission> {
@@ -875,20 +894,25 @@ enum Remote {
 fn capture_error_text(e: &PlatformError) -> String {
     match e {
         PlatformError::PermissionDenied(_) => {
-            "缺少「输入监控」或「辅助功能」权限，键鼠暂时无法切到其他电脑。\
-             请在 设置 › 系统权限 中授权，授权后重新打开流界。"
-                .to_owned()
+            tr(
+                "缺少「输入监控」或「辅助功能」权限，键鼠暂时无法切到其他电脑。\
+                 请在 设置 › 系统权限 中授权，授权后重新打开流界。",
+                "The Input Monitoring or Accessibility permission is missing, so the keyboard and mouse can't move to other computers for now. \
+                 Authorize it in Settings › Permissions, then reopen FlowAcross.",
+            )
+            .to_owned()
         }
         // 系统的授权弹窗没通过（Linux 的 GNOME / KDE）。
-        PlatformError::Denied(why) => format!(
-            "流界没有拿到捕获键鼠的授权（{why}），键鼠暂时切不到其他电脑。下次有设备连上时会再询问一次，也可以现在点「重新授权」。"
+        PlatformError::Denied(why) => flow_core::tr!(
+            "流界没有拿到捕获键鼠的授权（{why}），键鼠暂时切不到其他电脑。下次有设备连上时会再询问一次，也可以现在点「重新授权」。",
+            "FlowAcross wasn't authorized to capture the keyboard and mouse ({why}), so they can't move to other computers for now. It will ask again the next time a device connects, or you can click \"Authorize again\" now."
         ),
         // 这个系统或会话类型本来就不支持（例如 Linux 的 Wayland 会话），重新打开也没用。
         PlatformError::Unsupported(what) => {
-            format!("当前系统暂不支持：{what}。键鼠无法切到其他电脑。")
+            flow_core::tr!("当前系统暂不支持：{what}。键鼠无法切到其他电脑。", "Not supported on this system yet: {what}. The keyboard and mouse can't move to other computers.")
         }
         other => {
-            format!("无法监听键鼠（{other}），键鼠暂时无法切到其他电脑。请重新打开流界后再试。")
+            flow_core::tr!("无法监听键鼠（{other}），键鼠暂时无法切到其他电脑。请重新打开流界后再试。", "Couldn't capture the keyboard and mouse ({other}), so they can't move to other computers for now. Reopen FlowAcross and try again.")
         }
     }
 }
@@ -1176,8 +1200,9 @@ impl Engine {
             };
             match Discovery::start(advert, tx) {
                 Ok(d) => *engine.inner.discovery.lock().expect("discovery") = Some(d),
-                Err(e) => engine.notice(format!(
-                    "无法在局域网中广播本机（{e}），其他电脑将找不到这台设备。"
+                Err(e) => engine.notice(flow_core::tr!(
+                    "无法在局域网中广播本机（{e}），其他电脑将找不到这台设备。",
+                    "Couldn't announce this computer on the local network ({e}), so other computers won't be able to find it."
                 )),
             }
             tokio::spawn(engine.clone().discovery_loop(rx));
@@ -1335,8 +1360,9 @@ impl Engine {
                 Err(e) => {
                     warn!(error = %e, "低延迟模式没有生效");
                     drop(cur);
-                    self.notice(format!(
+                    self.notice(flow_core::tr!(
                         "低延迟模式这次没有生效：{}。可以关掉再打开试试。",
+                        "Low-latency mode didn't take effect this time: {}. Try turning it off and on again.",
                         platform_reason(&e)
                     ));
                 }
@@ -1375,8 +1401,9 @@ impl Engine {
                 warn!(error = %e, "无法保持屏幕常亮");
                 // 只提示一次：这个桌面做不到的话，每次设备重连都会失败。重新打开开关后再提示。
                 if want && !self.inner.keep_awake_warned.swap(true, Ordering::Relaxed) {
-                    self.notice(format!(
+                    self.notice(flow_core::tr!(
                         "没能保持屏幕常亮：{}。可以在系统设置里把自动关闭显示器的时间调长。",
+                        "Couldn't keep the screen awake: {}. You can set a longer display turn-off time in system settings.",
                         platform_reason(&e)
                     ));
                 }
@@ -1464,13 +1491,22 @@ impl Engine {
     pub fn wake_device(&self, device: &DeviceId) -> Result<(), String> {
         let st = self.lock();
         let Some(s) = st.sessions.get(device) else {
-            return Err("这台设备现在没有连着，没法唤醒它的屏幕。".into());
+            return Err(tr(
+                "这台设备现在没有连着，没法唤醒它的屏幕。",
+                "This device isn't connected right now, so its screen can't be woken.",
+            )
+            .into());
         };
         if !s.wake {
-            return Err("对方的流界版本太旧，不支持唤醒屏幕。请把对方升级到最新版本。".into());
+            return Err(tr("对方的流界版本太旧，不支持唤醒屏幕。请把对方升级到最新版本。", "FlowAcross on the other device is too old to wake the screen. Update it to the latest version.").into());
         }
-        s.tx.send(Message::Wake)
-            .map_err(|_| "和这台设备的连接刚刚断开，请稍后再试。".to_string())
+        s.tx.send(Message::Wake).map_err(|_| {
+            tr(
+                "和这台设备的连接刚刚断开，请稍后再试。",
+                "The connection to this device was just lost. Try again in a moment.",
+            )
+            .to_string()
+        })
     }
 
     /// 开启或关闭低延迟模式。第一次开启时安装后台服务，会弹出系统的管理员授权窗口并阻塞到用户操作完，
@@ -1479,12 +1515,17 @@ impl Engine {
         use flow_platform::low_latency;
         if enabled {
             if !low_latency::supported() {
-                return Err("低延迟模式只在 Mac 上需要。".into());
+                return Err(tr(
+                    "低延迟模式只在 Mac 上需要。",
+                    "Low-latency mode is only needed on a Mac.",
+                )
+                .into());
             }
             if !low_latency::installed() {
                 low_latency::install().map_err(|e| {
-                    format!(
+                    flow_core::tr!(
                         "没有开启低延迟模式：{}。关闭 AWDL 需要管理员授权，可以再试一次。",
+                        "Low-latency mode wasn't turned on: {}. Turning off AWDL needs administrator authorization; you can try again.",
                         platform_reason(&e)
                     )
                 })?;
@@ -1503,8 +1544,9 @@ impl Engine {
         self.set_low_latency(false)?;
         if flow_platform::low_latency::installed() {
             flow_platform::low_latency::uninstall().map_err(|e| {
-                format!(
+                flow_core::tr!(
                     "没有移除后台服务：{}。低延迟模式已关闭，不影响使用。",
+                    "The background service wasn't removed: {}. Low-latency mode is off, so nothing else is affected.",
                     platform_reason(&e)
                 )
             })?;
@@ -1592,8 +1634,9 @@ impl Engine {
             if let Err(e) = flow_platform::set_local_shortcuts(shortcuts) {
                 if !self.inner.shortcut_warned.swap(true, Ordering::Relaxed) {
                     warn!(error = %e, "没法把快捷键映射注册到桌面");
-                    self.notice(format!(
+                    self.notice(flow_core::tr!(
                         "没能把快捷键映射注册到桌面（{}）。设置里的映射暂时不能在本机触发。",
+                        "Couldn't register the key mappings with the desktop ({}). The mappings in Settings can't be triggered on this computer for now.",
                         platform_reason(&e)
                     ));
                 }
@@ -1611,7 +1654,10 @@ impl Engine {
             return;
         }
         if let Err(e) = st.config.save(&self.inner.data_dir) {
-            self.notice(format!("保存设置失败：{e}"));
+            self.notice(flow_core::tr!(
+                "保存设置失败：{e}",
+                "Couldn't save settings: {e}"
+            ));
         }
     }
 
@@ -1851,6 +1897,7 @@ impl Engine {
             config_warning: st.config_warning.clone(),
             auth_prompt: self.auth_prompt(),
             auth_denied: self.auth_denied(),
+            lang: flow_core::i18n::lang().code(),
         }
     }
 
@@ -2065,17 +2112,26 @@ impl Engine {
             let st = self.lock();
             let by_name = name_of(&st, &by);
             let Some(s) = st.sessions.get(&by) else {
-                return Err(format!("和「{by_name}」的连接刚刚断开，请稍后再试。"));
+                return Err(flow_core::tr!(
+                    "和「{by_name}」的连接刚刚断开，请稍后再试。",
+                    "The connection to \"{by_name}\" was just lost. Try again in a moment."
+                ));
             };
             if !s.remote_actions {
-                return Err(format!(
-                    "现在是「{by_name}」的键鼠在操作这台电脑，它的流界版本太旧，不能从这里让键鼠切走。请把鼠标推过屏幕边，或把「{by_name}」的流界升级到 0.2.4 以上。"
+                return Err(flow_core::tr!(
+                    "现在是「{by_name}」的键鼠在操作这台电脑，它的流界版本太旧，不能从这里让键鼠切走。请把鼠标推过屏幕边，或把「{by_name}」的流界升级到 0.2.4 以上。",
+                    "The keyboard and mouse of \"{by_name}\" are controlling this computer, and its FlowAcross is too old to switch them away from here. Push the pointer past the screen edge, or update FlowAcross on \"{by_name}\" to 0.2.4 or later."
                 ));
             }
             return s
                 .tx
                 .send(Message::SwitchTo { device: id.clone() })
-                .map_err(|_| format!("和「{by_name}」的连接刚刚断开，请稍后再试。"));
+                .map_err(|_| {
+                    flow_core::tr!(
+                        "和「{by_name}」的连接刚刚断开，请稍后再试。",
+                        "The connection to \"{by_name}\" was just lost. Try again in a moment."
+                    )
+                });
         }
         if id == &local {
             self.controller().switch_to_device(&local);
@@ -2088,7 +2144,11 @@ impl Engine {
         if self.controller().switch_to_device(id) {
             Ok(())
         } else {
-            Err("现在切不过去，请稍后再试。".into())
+            Err(tr(
+                "现在切不过去，请稍后再试。",
+                "Can't switch right now. Try again in a moment.",
+            )
+            .into())
         }
     }
 
@@ -2105,10 +2165,18 @@ impl Engine {
                 let right = matches!(dir, "right" | "右");
                 // 本机正被别的电脑控制时，按本机在布局里的位置找（键鼠现在就在本机的屏幕上）。
                 self.controller().neighbor(right).ok_or_else(|| {
-                    format!(
-                        "{}边没有可以切过去的电脑。",
-                        if right { "右" } else { "左" }
-                    )
+                    if right {
+                        tr(
+                            "右边没有可以切过去的电脑。",
+                            "There's no computer on the right to switch to.",
+                        )
+                    } else {
+                        tr(
+                            "左边没有可以切过去的电脑。",
+                            "There's no computer on the left to switch to.",
+                        )
+                    }
+                    .to_owned()
                 })?
             }
             wanted => {
@@ -2120,13 +2188,15 @@ impl Engine {
                 match (hits.next(), hits.next()) {
                     (Some(p), None) => p.id.clone(),
                     (Some(_), Some(_)) => {
-                        return Err(format!(
-                            "有不止一台电脑叫「{target}」，请改用设备 ID 的前几位。"
+                        return Err(flow_core::tr!(
+                            "有不止一台电脑叫「{target}」，请改用设备 ID 的前几位。",
+                            "More than one computer is named \"{target}\". Use the first few characters of the device ID instead."
                         ));
                     }
                     _ => {
-                        return Err(format!(
-                            "没有叫「{target}」的电脑。可以用 left、right、home，或设备列表里的名称。"
+                        return Err(flow_core::tr!(
+                            "没有叫「{target}」的电脑。可以用 left、right、home，或设备列表里的名称。",
+                            "No computer is named \"{target}\". Use left, right, home, or a name from the device list."
                         ));
                     }
                 }
@@ -2145,52 +2215,84 @@ impl Engine {
             .map(|p| p.name.clone())
             .unwrap_or_default();
         if st.config.settings.sharing_paused {
-            return Some("共享已暂停，先恢复共享再切换。".into());
+            return Some(
+                tr(
+                    "共享已暂停，先恢复共享再切换。",
+                    "Sharing is paused. Resume sharing before switching.",
+                )
+                .into(),
+            );
         }
         if st.locked {
-            return Some("键鼠已锁定在本机，先解除锁定再切换。".into());
+            return Some(
+                tr(
+                    "键鼠已锁定在本机，先解除锁定再切换。",
+                    "The keyboard and mouse are locked to this computer. Unlock before switching.",
+                )
+                .into(),
+            );
         }
         match &st.auto_lock {
             Some(AutoLock::App(app)) => {
-                return Some(format!(
-                    "「{app}」在前台，键鼠已自动锁定在本机。切到别的应用，或在 设置 › 跨屏与键鼠 里把它移出名单。"
+                return Some(flow_core::tr!(
+                    "「{app}」在前台，键鼠已自动锁定在本机。切到别的应用，或在 设置 › 跨屏与键鼠 里把它移出名单。",
+                    "\"{app}\" is in the foreground, so the keyboard and mouse are auto-locked to this computer. Switch to another app, or remove it from the list in Settings › Crossing & input."
                 ));
             }
             Some(AutoLock::Fullscreen(app)) => {
-                return Some(format!(
-                    "「{app}」正全屏显示，键鼠已自动锁定在本机。退出全屏，或在 设置 › 跨屏与键鼠 里关掉「全屏时锁定在本机」。"
+                return Some(flow_core::tr!(
+                    "「{app}」正全屏显示，键鼠已自动锁定在本机。退出全屏，或在 设置 › 跨屏与键鼠 里关掉「全屏时锁定在本机」。",
+                    "\"{app}\" is in full screen, so the keyboard and mouse are auto-locked to this computer. Exit full screen, or turn off \"Auto-lock to this computer in full screen\" in Settings › Crossing & input."
                 ));
             }
             None => {}
         }
         let Some(peer) = st.config.peer(id) else {
-            return Some("找不到这台设备。".into());
+            return Some(tr("找不到这台设备。", "This device can't be found.").into());
         };
         if !st.sessions.contains_key(id) {
-            return Some(format!("「{name}」现在没有连着，切不过去。"));
+            return Some(flow_core::tr!(
+                "「{name}」现在没有连着，切不过去。",
+                "\"{name}\" isn't connected right now, so you can't switch to it."
+            ));
         }
         if peer.paused {
-            return Some(format!("「{name}」已被暂停，先在设备详情里恢复它。"));
+            return Some(flow_core::tr!(
+                "「{name}」已被暂停，先在设备详情里恢复它。",
+                "\"{name}\" is paused. Resume it in its device details first."
+            ));
         }
         if st.remote_blocked.contains(id) {
-            return Some(format!("「{name}」暂停了共享，对方恢复后才能切过去。"));
+            return Some(flow_core::tr!(
+                "「{name}」暂停了共享，对方恢复后才能切过去。",
+                "\"{name}\" has paused sharing. You can switch to it once it resumes."
+            ));
         }
         if peer.offset.is_none() || peer.displays.is_empty() {
-            return Some(format!("还没有收到「{name}」的屏幕信息，稍等几秒再试。"));
+            return Some(flow_core::tr!(
+                "还没有收到「{name}」的屏幕信息，稍等几秒再试。",
+                "Screen information from \"{name}\" hasn't arrived yet. Try again in a few seconds."
+            ));
         }
         if self.inner.input {
             // 没有键鼠捕获就切过去的话，本机的光标被锁住、按键却到不了对方，也切不回来。
             if !self.inner.capture_on.load(Ordering::SeqCst) {
                 return Some(
-                    "键鼠捕获还没有启动（多半是缺少系统权限），现在切不过去。请到 设置 › 系统权限 里检查。"
-                        .into(),
+                    tr(
+                        "键鼠捕获还没有启动（多半是缺少系统权限），现在切不过去。请到 设置 › 系统权限 里检查。",
+                        "Keyboard and mouse capture hasn't started (most likely a missing system permission), so you can't switch right now. Check Settings › Permissions.",
+                    )
+                    .into(),
                 );
             }
             // GNOME / KDE 的 Wayland 上只有光标撞到屏幕边时合成器才肯交出键鼠。
             if flow_platform::limits().commanded_switch && !on_remote {
                 return Some(
-                    "这个桌面（GNOME / KDE 的 Wayland）只能把鼠标推过屏幕边来切换；键鼠已经在别的电脑上时才能用这个菜单。"
-                        .into(),
+                    tr(
+                        "这个桌面（GNOME / KDE 的 Wayland）只能把鼠标推过屏幕边来切换；键鼠已经在别的电脑上时才能用这个菜单。",
+                        "On this desktop (GNOME / KDE on Wayland) you can only switch by pushing the pointer past the screen edge; this menu works only while the keyboard and mouse are already on another computer.",
+                    )
+                    .into(),
                 );
             }
         }
@@ -2223,12 +2325,22 @@ impl Engine {
         // 先取整再吸附：吸附得到的是精确贴边的位移，之后不能再取整，否则可能又压上一点。
         let (sx, sy) = layout
             .place_device(id, dx.round(), dy.round(), threshold)
-            .ok_or_else(|| "这里放不下，请把屏幕放在其他屏幕旁边的空位".to_owned())?;
+            .ok_or_else(|| {
+                tr(
+                    "这里放不下，请把屏幕放在其他屏幕旁边的空位",
+                    "It doesn't fit here. Place the screen in a free spot next to another screen",
+                )
+                .to_owned()
+            })?;
         let mut moved = layout;
         moved.move_device(id, sx, sy);
-        moved
-            .validate()
-            .map_err(|_| "屏幕不能互相重叠，请放在其他屏幕旁边".to_owned())?;
+        moved.validate().map_err(|_| {
+            tr(
+                "屏幕不能互相重叠，请放在其他屏幕旁边",
+                "Screens can't overlap. Place it next to another screen",
+            )
+            .to_owned()
+        })?;
         if id == &local {
             let (x, y) = st.config.local_offset;
             st.config.local_offset = (x + sx, y + sy);
@@ -2258,7 +2370,7 @@ impl Engine {
             }
             let Some(found) = st.nearby.get(id) else {
                 drop(st);
-                self.notice("找不到这台设备了，请确认它和本机在同一网络中，且流界正在运行。");
+                self.notice(tr("找不到这台设备了，请确认它和本机在同一网络中，且流界正在运行。", "This device can no longer be found. Make sure it's on the same network as this computer and FlowAcross is running."));
                 return;
             };
             let addrs = found.addrs.clone();
@@ -2289,8 +2401,9 @@ impl Engine {
             let name = peer.name.clone();
             if addrs.is_empty() {
                 drop(st);
-                self.notice(format!(
-                    "找不到「{name}」的网络地址。请确认它和本机在同一局域网，且流界正在运行。"
+                self.notice(flow_core::tr!(
+                    "找不到「{name}」的网络地址。请确认它和本机在同一局域网，且流界正在运行。",
+                    "Couldn't find a network address for \"{name}\". Make sure it's on the same local network as this computer and FlowAcross is running."
                 ));
                 return;
             }
@@ -2569,11 +2682,15 @@ impl Engine {
             let (targets, gave_up) = targets;
             for (name, why) in &gave_up {
                 info!(%name, "自动重连次数用完，停止自动连接");
-                let why = why
-                    .clone()
-                    .unwrap_or_else(|| format!("与「{name}」的连接尚未恢复。"));
-                self.notice(format!(
-                    "{why}\n已暂停自动重试：处理好之后在设备详情里点「连接」；对方的流界重新打开时也会自己连回来。排查办法见设备详情。"
+                let why = why.clone().unwrap_or_else(|| {
+                    flow_core::tr!(
+                        "与「{name}」的连接尚未恢复。",
+                        "The connection to \"{name}\" hasn't been restored."
+                    )
+                });
+                self.notice(flow_core::tr!(
+                    "{why}\n已暂停自动重试：处理好之后在设备详情里点「连接」；对方的流界重新打开时也会自己连回来。排查办法见设备详情。",
+                    "{why}\nAutomatic retries are paused: once it's sorted out, click \"Connect\" in the device details; it will also reconnect by itself when FlowAcross is reopened on the other computer. See the device details for troubleshooting steps."
                 ));
             }
             if !targets.is_empty() || !gave_up.is_empty() {
@@ -2626,7 +2743,10 @@ impl Engine {
             c.close(0u32.into(), b"resume");
         }
         if any {
-            self.notice("这台电脑刚从睡眠中醒来，正在重新连接其他电脑…");
+            self.notice(tr(
+                "这台电脑刚从睡眠中醒来，正在重新连接其他电脑…",
+                "This computer just woke from sleep. Reconnecting to other computers…",
+            ));
         }
         self.emit();
     }
@@ -2815,12 +2935,19 @@ impl Engine {
                     .map(|s| format!("\n{s}"))
                     .unwrap_or_default();
                 let more = if pair {
-                    "更多排查办法见「添加设备」窗口里这台电脑下面的说明"
+                    tr(
+                        "更多排查办法见「添加设备」窗口里这台电脑下面的说明",
+                        "For more troubleshooting steps, see the notes under this computer in the \"Add device\" window",
+                    )
                 } else {
-                    "更多排查办法见设备详情"
+                    tr(
+                        "更多排查办法见设备详情",
+                        "For more troubleshooting steps, see the device details",
+                    )
                 };
-                self.notice(format!(
+                self.notice(flow_core::tr!(
                     "{}{first}\n{more}；详细原因可在「设置 › 关于 › 打开日志文件夹」查看。",
+                    "{}{first}\n{more}; the detailed reason is in the logs, under Settings › About › Open log folder.",
                     d.summary
                 ));
             }
@@ -2962,7 +3089,7 @@ impl Engine {
         // 对方还没通过认证，名称和版本号可以是任意内容：截短、去掉控制字符后再用于日志和界面。
         let name = Some(clean_name(&name))
             .filter(|n| !n.is_empty())
-            .unwrap_or_else(|| "未命名设备".to_owned());
+            .unwrap_or_else(|| tr("未命名设备", "Unnamed device").to_owned());
         let app_version = clean_name(&app_version);
         if protocol != PROTOCOL_VERSION {
             let _ = link
@@ -2998,8 +3125,9 @@ impl Engine {
         // 已经配对过的旧版本设备照常连接。单元测试里两端都是当前版本，直接视为支持。
         let secure = peer_supports_secure(&peer_info.version) || cfg!(test);
         let too_old = || {
-            format!(
+            flow_core::tr!(
                 "「{name}」的流界版本过旧（{}），不支持安全配对。请先把两台电脑都更新到最新版本，再重新配对。",
+                "FlowAcross on \"{name}\" is too old ({}) for secure pairing. Update both computers to the latest version, then pair again.",
                 peer_info.version
             )
         };
@@ -3030,7 +3158,10 @@ impl Engine {
             linger_close(&link.conn, b"unpaired").await;
             if we_trust {
                 self.stop_auto_reconnect(&peer_info.id);
-                self.notice(format!("「{name}」已不再信任本机，需要重新配对。"));
+                self.notice(flow_core::tr!(
+                    "「{name}」已不再信任本机，需要重新配对。",
+                    "\"{name}\" no longer trusts this computer. You need to pair again."
+                ));
             }
         } else {
             match tokio::time::timeout(Duration::from_secs(30), link.receiver.recv()).await {
@@ -3058,7 +3189,10 @@ impl Engine {
                 Ok(Ok(Some(Message::Bye {
                     reason: ByeReason::Unpaired,
                 }))) if we_trust => {
-                    self.notice(format!("「{name}」已不再信任本机，需要重新配对。"));
+                    self.notice(flow_core::tr!(
+                        "「{name}」已不再信任本机，需要重新配对。",
+                        "\"{name}\" no longer trusts this computer. You need to pair again."
+                    ));
                 }
                 _ => link.conn.close(0u32.into(), b"no pairing"),
             }
@@ -3076,9 +3210,18 @@ impl Engine {
         let me = self.inner.identity.fingerprint;
         let them = link.peer_fingerprint;
         let binding = channel_binding(&link.conn).map_err(|e| e.to_string())?;
-        let lost = || "配对过程中连接断开了，请重试。".to_owned();
+        let lost = || {
+            tr(
+                "配对过程中连接断开了，请重试。",
+                "The connection was lost during pairing. Try again.",
+            )
+            .to_owned()
+        };
         let recv = async |link: &mut Link| match link.receiver.recv().await {
-            Ok(Some(Message::PairReject)) => Err(format!("「{name}」拒绝了配对。")),
+            Ok(Some(Message::PairReject)) => Err(flow_core::tr!(
+                "「{name}」拒绝了配对。",
+                "\"{name}\" declined to pair."
+            )),
             Ok(Some(m)) => Ok(m),
             _ => Err(lost()),
         };
@@ -3089,7 +3232,11 @@ impl Engine {
                 .await
                 .map_err(|_| lost())?;
             let Message::PairNonce(theirs) = recv(link).await? else {
-                return Err("对方的配对消息顺序不对，请重新配对。".into());
+                return Err(tr(
+                    "对方的配对消息顺序不对，请重新配对。",
+                    "The other device sent pairing messages out of order. Pair again.",
+                )
+                .into());
             };
             link.sender
                 .send(&Message::PairNonce(mine))
@@ -3098,19 +3245,25 @@ impl Engine {
             Ok(sas_code(&me, &them, &mine, &theirs, &binding))
         } else {
             let Message::PairCommit(commit) = recv(link).await? else {
-                return Err("对方的配对消息顺序不对，请重新配对。".into());
+                return Err(tr(
+                    "对方的配对消息顺序不对，请重新配对。",
+                    "The other device sent pairing messages out of order. Pair again.",
+                )
+                .into());
             };
             link.sender
                 .send(&Message::PairNonce(mine))
                 .await
                 .map_err(|_| lost())?;
             let Message::PairNonce(theirs) = recv(link).await? else {
-                return Err("对方的配对消息顺序不对，请重新配对。".into());
+                return Err(tr(
+                    "对方的配对消息顺序不对，请重新配对。",
+                    "The other device sent pairing messages out of order. Pair again.",
+                )
+                .into());
             };
             if !verify_commitment(&them, &theirs, &commit) {
-                return Err(format!(
-                    "与「{name}」配对时校验失败，可能有人在冒充对方。请确认两台电脑在可信的网络中，再重新配对。"
-                ));
+                return Err(pairing_forged_text(name));
             }
             Ok(sas_code(&them, &me, &theirs, &mine, &binding))
         }
@@ -3131,14 +3284,20 @@ impl Engine {
             self.exchange_pairing_nonces(&mut link, outgoing, &name),
         )
         .await
-        .unwrap_or_else(|_| Err("配对超时，请重新发起。".into()));
+        .unwrap_or_else(|_| {
+            Err(tr(
+                "配对超时，请重新发起。",
+                "Pairing timed out. Start it again.",
+            )
+            .into())
+        });
         let code = match exchanged {
             Ok(code) => code,
             Err(msg) => {
                 info!(device = %short(&peer), reason = %msg, "配对失败（交换随机数）");
                 linger_close(&link.conn, b"pairing failed").await;
                 // 对方没有通过校验时两边都要知道；本机是被动方的其他失败（比如对方取消）不打扰用户。
-                if outgoing || msg.contains("冒充") {
+                if outgoing || msg == pairing_forged_text(&name) {
                     self.notice(msg);
                 }
                 return;
@@ -3173,7 +3332,7 @@ impl Engine {
         tokio::pin!(deadline);
         let outcome: Result<(), String> = loop {
             tokio::select! {
-                _ = &mut deadline => break Err("配对超时，请重新发起。".into()),
+                _ = &mut deadline => break Err(tr("配对超时，请重新发起。", "Pairing timed out. Start it again.").into()),
                 cmd = cmd_rx.recv() => match cmd {
                     Some(true) => {
                         let first_confirm = match self.lock().pairings.get_mut(&peer) {
@@ -3181,7 +3340,7 @@ impl Engine {
                             _ => false,
                         };
                         if first_confirm && link.sender.send(&Message::PairConfirm).await.is_err() {
-                            break Err("配对过程中连接断开了，请重试。".into());
+                            break Err(tr("配对过程中连接断开了，请重试。", "The connection was lost during pairing. Try again.").into());
                         }
                     }
                     _ => {
@@ -3195,9 +3354,9 @@ impl Engine {
                             p.remote = true;
                         }
                     }
-                    Ok(Some(Message::PairReject)) => break Err(format!("「{name}」拒绝了配对。")),
+                    Ok(Some(Message::PairReject)) => break Err(flow_core::tr!("「{name}」拒绝了配对。", "\"{name}\" declined to pair.")),
                     Ok(Some(_)) => {}
-                    _ => break Err("配对过程中连接断开了，请重试。".into()),
+                    _ => break Err(tr("配对过程中连接断开了，请重试。", "The connection was lost during pairing. Try again.").into()),
                 },
             }
             if self
@@ -3234,7 +3393,7 @@ impl Engine {
                     self.save(&st);
                 }
                 info!(device = %short(&peer), %name, "配对成功");
-                self.notice(format!("已与「{name}」配对，之后两台电脑会自动连接。"));
+                self.notice(flow_core::tr!("已与「{name}」配对，之后两台电脑会自动连接。", "Paired with \"{name}\". The two computers will connect automatically from now on."));
                 drop(slot);
                 self.run_session(link, info, outgoing).await;
             }
@@ -3487,7 +3646,10 @@ impl Engine {
                             name
                         };
                         if let Some(n) = removed {
-                            self.notice(format!("「{n}」移除了与本机的配对。"));
+                            self.notice(flow_core::tr!(
+                                "「{n}」移除了与本机的配对。",
+                                "\"{n}\" removed its pairing with this computer."
+                            ));
                         }
                     }
                     break;
@@ -3725,9 +3887,9 @@ impl Engine {
                 };
                 if !by_user {
                     self.notice(if refused {
-                        format!("「{name}」暂停了共享，键鼠已回到本机。对方恢复后可以再切过去。")
+                        flow_core::tr!("「{name}」暂停了共享，键鼠已回到本机。对方恢复后可以再切过去。", "\"{name}\" paused sharing, so the keyboard and mouse are back on this computer. You can switch over again once it resumes.")
                     } else {
-                        format!("与「{name}」的连接中断，键鼠已回到本机。")
+                        flow_core::tr!("与「{name}」的连接中断，键鼠已回到本机。", "The connection to \"{name}\" was lost, so the keyboard and mouse are back on this computer.")
                     });
                 }
             }
@@ -3787,8 +3949,9 @@ impl Engine {
                     .peer(&by)
                     .map(|p| p.name.clone())
                     .unwrap_or_default();
-                self.notice(format!(
-                    "「{name}」长时间没有响应，已释放它按下的所有按键。"
+                self.notice(flow_core::tr!(
+                    "「{name}」长时间没有响应，已释放它按下的所有按键。",
+                    "\"{name}\" hasn't responded for a while, so all the keys it was holding have been released."
                 ));
             }
         }
@@ -3857,8 +4020,9 @@ impl Engine {
                             // 只说一次：设置里「共享剪贴板」还开着，用户得知道它现在其实没在工作。
                             if !clipboard_warned {
                                 clipboard_warned = true;
-                                self.notice(format!(
+                                self.notice(flow_core::tr!(
                                     "流界现在读不到这台电脑的剪贴板（{}），复制的内容暂时同步不到其他电脑。流界会每隔半分钟再试。",
+                                    "FlowAcross can't read this computer's clipboard right now ({}), so what you copy won't sync to other computers for now. It will retry every 30 seconds.",
                                     platform_reason(&e)
                                 ));
                             }
@@ -4072,8 +4236,9 @@ impl Engine {
                 return Ok(None);
             };
             if png.len() as u64 > MAX_IMAGE_BYTES {
-                return Err(format!(
+                return Err(flow_core::tr!(
                     "图片太大（超过 {} MB），请先存成文件再复制。",
+                    "The image is too large (over {} MB). Save it as a file, then copy the file.",
                     MAX_IMAGE_BYTES >> 20
                 ));
             }
@@ -4095,7 +4260,10 @@ impl Engine {
             Ok(Ok(None)) | Err(_) => {}
             Ok(Err(e)) => {
                 warn!(error = %e, "读取剪贴板里的图片失败");
-                self.notice(format!("复制的图片无法共享给其他电脑：{e}"));
+                self.notice(flow_core::tr!(
+                    "复制的图片无法共享给其他电脑：{e}",
+                    "The copied image can't be shared with other computers: {e}"
+                ));
             }
         }
     }
@@ -4114,7 +4282,10 @@ impl Engine {
             Ok(Ok(_)) | Err(_) => return,
             Ok(Err(e)) => {
                 warn!(error = %e, "整理复制的文件失败");
-                self.notice(format!("复制的文件无法共享给其他电脑：{e}"));
+                self.notice(flow_core::tr!(
+                    "复制的文件无法共享给其他电脑：{e}",
+                    "The copied files can't be shared with other computers: {e}"
+                ));
                 return;
             }
         };
@@ -4223,8 +4394,9 @@ impl Engine {
                 })
         };
         if let Some(name) = blocked {
-            self.notice(format!(
-                "现在不能接收「{name}」的文件：它被暂停了，或者「复制文件和图片」关着。恢复后再点「接收」。"
+            self.notice(flow_core::tr!(
+                "现在不能接收「{name}」的文件：它被暂停了，或者「复制文件和图片」关着。恢复后再点「接收」。",
+                "Can't receive files from \"{name}\" right now: it's paused, or \"Sync copied files and screenshots\" is off. Click \"Accept\" again after that's fixed."
             ));
             return;
         }
@@ -4269,13 +4441,17 @@ impl Engine {
             (conn, name)
         };
         let Some(conn) = conn else {
-            self.notice(format!(
-                "「{name}」已断开，无法接收它复制的文件。重新连接后请再复制一次。"
+            self.notice(flow_core::tr!(
+                "「{name}」已断开，无法接收它复制的文件。重新连接后请再复制一次。",
+                "\"{name}\" is disconnected, so the files it copied can't be received. Copy them again after it reconnects."
             ));
             return;
         };
         let Some(root) = self.inner.receive_dir.clone() else {
-            self.notice("找不到本机的下载文件夹，无法接收文件。");
+            self.notice(tr(
+                "找不到本机的下载文件夹，无法接收文件。",
+                "Couldn't find this computer's Downloads folder, so files can't be received.",
+            ));
             return;
         };
         let (id, ticket, epoch) = {
@@ -4296,9 +4472,9 @@ impl Engine {
         let engine = self.clone();
         self.inner.rt.spawn(async move {
             let result = async {
-                let (mut tx, mut rx) = flow_net::link::open_stream(&conn)
-                    .await
-                    .map_err(|e| format!("无法开始传输：{e}"))?;
+                let (mut tx, mut rx) = flow_net::link::open_stream(&conn).await.map_err(|e| {
+                    flow_core::tr!("无法开始传输：{e}", "Couldn't start the transfer: {e}")
+                })?;
                 transfer::receive(
                     &mut tx,
                     &mut rx,
@@ -4343,14 +4519,34 @@ impl Engine {
                     .expect("files")
                     .transfers
                     .finish(id, Ok(pasted));
+                // 英文文案里用收文件的文件夹实际的名字（中文环境装的是「流界」，新装的英文环境是 FlowAcross）。
+                let folder = self
+                    .inner
+                    .receive_dir
+                    .as_deref()
+                    .and_then(|d| d.file_name())
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "FlowAcross".to_owned());
                 let msg = match (offer.image, pasted) {
-                    (true, true) => format!("已收到「{name}」复制的图片，可以直接粘贴。"),
+                    (true, true) => flow_core::tr!(
+                        "已收到「{name}」复制的图片，可以直接粘贴。",
+                        "Received the image copied on \"{name}\". You can paste it now."
+                    ),
                     (true, false) => {
-                        format!("已收到「{name}」复制的图片，保存在下载文件夹的「流界」里。")
+                        flow_core::tr!(
+                            "已收到「{name}」复制的图片，保存在下载文件夹的「流界」里。",
+                            "Received the image copied on \"{name}\". It's saved in \"{folder}\" in your Downloads folder."
+                        )
                     }
-                    (false, true) => format!("已收到「{name}」的「{label}」，可以直接粘贴。"),
+                    (false, true) => flow_core::tr!(
+                        "已收到「{name}」的「{label}」，可以直接粘贴。",
+                        "Received \"{label}\" from \"{name}\". You can paste it now."
+                    ),
                     (false, false) => {
-                        format!("已收到「{name}」的「{label}」，保存在下载文件夹的「流界」里。")
+                        flow_core::tr!(
+                            "已收到「{name}」的「{label}」，保存在下载文件夹的「流界」里。",
+                            "Received \"{label}\" from \"{name}\". It's saved in \"{folder}\" in your Downloads folder."
+                        )
                     }
                 };
                 (self.inner.notify)(EngineEvent::SystemNotice(msg.clone()));
@@ -4359,7 +4555,10 @@ impl Engine {
             Err(e) => {
                 warn!(error = %e, "接收文件失败");
                 if e != transfer::CANCELED {
-                    self.notice(format!("接收「{name}」的「{label}」失败：{e}"));
+                    self.notice(flow_core::tr!(
+                        "接收「{name}」的「{label}」失败：{e}",
+                        "Couldn't receive \"{label}\" from \"{name}\": {e}"
+                    ));
                 }
                 self.inner
                     .files
@@ -4469,7 +4668,11 @@ impl Engine {
         let Some((offer, paths, tid, ticket)) = transfer else {
             let _ = tx
                 .send(&Message::FileError {
-                    reason: "复制的内容已经变了，请在那台电脑上重新复制文件。".into(),
+                    reason: tr(
+                        "复制的内容已经变了，请在那台电脑上重新复制文件。",
+                        "The copied content has changed. Copy the files again on that computer.",
+                    )
+                    .into(),
                 })
                 .await;
             tx.finish();
@@ -4550,11 +4753,13 @@ impl Engine {
         }
         warn!(error = %e, "无法注入键鼠");
         self.notice(match e {
-            PlatformError::Denied(why) => format!(
-                "流界没有拿到控制这台电脑键鼠的授权（{why}），其他电脑的键鼠暂时操作不了它。下次有电脑把键鼠切过来时会再询问一次，也可以现在点「重新授权」。"
+            PlatformError::Denied(why) => flow_core::tr!(
+                "流界没有拿到控制这台电脑键鼠的授权（{why}），其他电脑的键鼠暂时操作不了它。下次有电脑把键鼠切过来时会再询问一次，也可以现在点「重新授权」。",
+                "FlowAcross wasn't authorized to control this computer's keyboard and mouse ({why}), so other computers can't operate it for now. It will ask again the next time a computer switches over, or you can click \"Authorize again\" now."
             ),
-            other => format!(
+            other => flow_core::tr!(
                 "无法在这台电脑上模拟键鼠（{}），其他电脑的键鼠暂时操作不了它。",
+                "Couldn't simulate keyboard and mouse input on this computer ({}), so other computers can't operate it for now.",
                 platform_reason(other)
             ),
         });
@@ -4757,7 +4962,7 @@ impl Engine {
                 .swap(true, Ordering::Relaxed)
         {
             self.notice(
-                "本机缺少「辅助功能」权限，其他电脑的键鼠无法操作这台电脑。请在 设置 › 系统权限 中授权。",
+                tr("本机缺少「辅助功能」权限，其他电脑的键鼠无法操作这台电脑。请在 设置 › 系统权限 中授权。", "This computer is missing the Accessibility permission, so other computers can't operate it with their keyboard and mouse. Authorize it in Settings › Permissions."),
             );
         }
         info!(device = %short(peer), "开始被控制");

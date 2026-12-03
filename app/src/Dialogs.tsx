@@ -1,6 +1,7 @@
 import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AlertDialog, Dialog } from "radix-ui";
 import { api } from "./api";
+import { t } from "./i18n";
 import type { NearbyView, Os, PairingView, PermissionKind, PermissionView, ProblemView } from "./types";
 import { CheckIcon, CloseIcon, DeviceIcon, Radar, WarnIcon, motion, useChangeMotion } from "./ui";
 
@@ -8,7 +9,7 @@ export const OS_TEXT: Record<Os, string> = {
   MacOs: "macOS",
   Windows: "Windows",
   Linux: "Linux",
-  Other: "其他系统",
+  Other: t("其他系统", "Other"),
 };
 
 /** 刚有一个对话框关掉（同一次渲染里）：紧接着打开的那个从右边滑进来，关掉的那个不再播退出。 */
@@ -105,7 +106,7 @@ export function ProblemNote({ problem }: { problem: ProblemView }) {
   return (
     <div className="fa-device-problem" role="status">
       <strong>
-        <WarnIcon /> 连接排查
+        <WarnIcon /> {t("连接排查", "Connection troubleshooting")}
       </strong>
       <p>{problem.summary}</p>
       {problem.steps.length > 0 && (
@@ -124,13 +125,13 @@ export function NearbyList({ nearby }: { nearby: NearbyView[] }) {
   if (nearby.length === 0) {
     return (
       <div className="fa-nearby-empty">
-        <strong>正在查找同一网络中运行流界的电脑…</strong>
+        <strong>{t("正在查找同一网络中运行流界的电脑…", "Looking for computers running FlowAcross on this network…")}</strong>
         <ul>
-          <li>在另一台电脑上安装并打开流界</li>
-          <li>两台电脑需要连接同一个 Wi‑Fi 或局域网</li>
-          <li>公司或公共网络、访客 Wi‑Fi 可能不让设备互相发现，可以换成家用网络试试</li>
-          <li>开着 VPN 或代理软件时，先关掉它的「虚拟网卡 / TUN 模式」</li>
-          <li>Windows 第一次打开流界时，防火墙的弹窗要点「允许」；Mac 要允许流界访问「本地网络」</li>
+          <li>{t("在另一台电脑上安装并打开流界", "Install and open FlowAcross on the other computer")}</li>
+          <li>{t("两台电脑需要连接同一个 Wi‑Fi 或局域网", "Both computers need to be on the same Wi‑Fi or local network")}</li>
+          <li>{t("公司或公共网络、访客 Wi‑Fi 可能不让设备互相发现，可以换成家用网络试试", "Work, public, and guest Wi‑Fi networks may stop devices from finding each other. Try a home network instead.")}</li>
+          <li>{t("开着 VPN 或代理软件时，先关掉它的「虚拟网卡 / TUN 模式」", "If a VPN or proxy app is running, turn off its virtual network adapter (TUN mode) first")}</li>
+          <li>{t("Windows 第一次打开流界时，防火墙的弹窗要点「允许」；Mac 要允许流界访问「本地网络」", 'On Windows, click "Allow" in the firewall prompt the first time FlowAcross opens. On a Mac, allow FlowAcross to access "Local Network".')}</li>
         </ul>
       </div>
     );
@@ -143,10 +144,10 @@ export function NearbyList({ nearby }: { nearby: NearbyView[] }) {
             <DeviceIcon os={d.os} nearby />
             <div>
               <strong>{d.name}</strong>
-              <small>{OS_TEXT[d.os]} · 可配对</small>
+              <small>{OS_TEXT[d.os]} · {t("可配对", "Ready to pair")}</small>
             </div>
             <button className="fa-button primary" disabled={d.connecting} onClick={() => api.pairWith(d.id)}>
-              {d.connecting ? "连接中…" : d.problem ? "重试" : "配对"}
+              {d.connecting ? t("连接中…", "Connecting…") : d.problem ? t("重试", "Retry") : t("配对", "Pair")}
             </button>
           </div>
           {d.problem && !d.connecting && <ProblemNote problem={d.problem} />}
@@ -171,17 +172,22 @@ export function AddDeviceDialog({ nearby, onClose }: { nearby: NearbyView[]; onC
     <Modal onClose={onClose}>
       <div className="fa-dialog-head">
         <div>
-          <ModalTitle>添加设备</ModalTitle>
-          <ModalDescription>选择要配对的电脑。配对时两台电脑会显示同一个 6 位配对码，核对一致后分别确认即可。</ModalDescription>
+          <ModalTitle>{t("添加设备", "Add device")}</ModalTitle>
+          <ModalDescription>
+            {t(
+              "选择要配对的电脑。配对时两台电脑会显示同一个 6 位配对码，核对一致后分别确认即可。",
+              "Choose a computer to pair with. Both computers will show the same 6-digit pairing code. Check that they match, then confirm on each.",
+            )}
+          </ModalDescription>
         </div>
-        <Dialog.Close className="fa-icon-button" aria-label="关闭添加设备窗口">
+        <Dialog.Close className="fa-icon-button" aria-label={t("关闭添加设备窗口", "Close Add device")}>
           <CloseIcon />
         </Dialog.Close>
       </div>
       <NearbyList nearby={nearby} />
       <div className="fa-dialog-actions spread">
-        <Scanning>正在自动查找附近的电脑</Scanning>
-        <Dialog.Close className="fa-button">关闭</Dialog.Close>
+        <Scanning>{t("正在自动查找附近的电脑", "Looking for nearby computers")}</Scanning>
+        <Dialog.Close className="fa-button">{t("关闭", "Close")}</Dialog.Close>
       </div>
     </Modal>
   );
@@ -205,27 +211,29 @@ export function PairingDialog({ pairing }: { pairing: PairingView }) {
   return (
     <Modal kind="pair">
       <div className="fa-dialog-head centered">
-        <ModalTitle>{p.outgoing ? `与「${p.name}」配对` : `「${p.name}」请求配对`}</ModalTitle>
+        <ModalTitle>{p.outgoing ? t(`与「${p.name}」配对`, `Pair with "${p.name}"`) : t(`「${p.name}」请求配对`, `"${p.name}" wants to pair`)}</ModalTitle>
         <ModalDescription>
-          请确认两台电脑上显示的配对码完全一致。
-          {p.outgoing ? "然后在两台电脑上都点「确认配对」。" : "如果你没有发起配对，请点「拒绝」。"}
+          {t("请确认两台电脑上显示的配对码完全一致。", "Make sure the pairing code shown on both computers is exactly the same. ")}
+          {p.outgoing
+            ? t("然后在两台电脑上都点「确认配对」。", 'Then click "Confirm pairing" on both computers.')
+            : t("如果你没有发起配对，请点「拒绝」。", 'If you didn\'t start this pairing, click "Decline".')}
         </ModalDescription>
       </div>
-      <div className="fa-pairing-code" role="img" aria-label={`配对码 ${p.code}`}>
+      <div className="fa-pairing-code" role="img" aria-label={t(`配对码 ${p.code}`, `Pairing code ${p.code}`)}>
         {[...p.code].map((c, i) => (
           <span key={i}>{c === " " ? null : c}</span>
         ))}
       </div>
       <div className="fa-pairing-status" aria-live="polite">
-        <PairSide ok={p.local_confirmed} text={p.local_confirmed ? "本机已确认" : "等待本机确认"} />
-        <PairSide ok={p.remote_confirmed} text={p.remote_confirmed ? `${p.name} 已确认` : `等待 ${p.name}`} />
+        <PairSide ok={p.local_confirmed} text={p.local_confirmed ? t("本机已确认", "Confirmed on this computer") : t("等待本机确认", "Waiting for this computer")} />
+        <PairSide ok={p.remote_confirmed} text={p.remote_confirmed ? t(`${p.name} 已确认`, `Confirmed on ${p.name}`) : t(`等待 ${p.name}`, `Waiting for ${p.name}`)} />
       </div>
       <div className="fa-dialog-actions">
         <button className="fa-button" onClick={() => api.respondPairing(p.id, false)}>
-          {p.outgoing ? "取消" : "拒绝"}
+          {p.outgoing ? t("取消", "Cancel") : t("拒绝", "Decline")}
         </button>
         <button className="fa-button primary" disabled={p.local_confirmed} onClick={() => api.respondPairing(p.id, true)}>
-          {waiting ? "等待对方确认…" : "确认配对"}
+          {waiting ? t("等待对方确认…", "Waiting for the other computer…") : t("确认配对", "Confirm pairing")}
         </button>
       </div>
     </Modal>
@@ -254,7 +262,7 @@ export function ConfirmDialog({
         <ModalDescription>{body}</ModalDescription>
       </div>
       <div className="fa-dialog-actions">
-        <AlertDialog.Cancel className="fa-button">取消</AlertDialog.Cancel>
+        <AlertDialog.Cancel className="fa-button">{t("取消", "Cancel")}</AlertDialog.Cancel>
         <AlertDialog.Action className={`fa-button ${danger ? "destructive" : "primary"}`} onClick={onConfirm}>
           {confirm}
         </AlertDialog.Action>
@@ -264,9 +272,12 @@ export function ConfirmDialog({
 }
 
 export const PERMISSION_TEXT: Record<PermissionKind, { name: string; why: string }> = {
-  accessibility: { name: "辅助功能", why: "在本机模拟和拦截键盘鼠标，用来控制这台电脑、把键鼠交给其他电脑" },
-  input_monitoring: { name: "输入监控", why: "读取键盘输入，转发给正在控制的电脑" },
-  local_network: { name: "本地网络", why: "发现并连接同一网络中的其他电脑" },
+  accessibility: {
+    name: t("辅助功能", "Accessibility"),
+    why: t("在本机模拟和拦截键盘鼠标，用来控制这台电脑、把键鼠交给其他电脑", "Simulates and intercepts the keyboard and mouse here, to control this computer and hand its keyboard and mouse to other computers"),
+  },
+  input_monitoring: { name: t("输入监控", "Input Monitoring"), why: t("读取键盘输入，转发给正在控制的电脑", "Reads keyboard input and forwards it to the computer you're controlling") },
+  local_network: { name: t("本地网络", "Local Network"), why: t("发现并连接同一网络中的其他电脑", "Finds and connects to other computers on the same network") },
 };
 
 export function PermissionList({
@@ -280,7 +291,7 @@ export function PermissionList({
   onError?: (msg: string) => void;
 }) {
   if (permissions.length === 0) {
-    return <p className="fa-muted">当前系统不需要额外授权。</p>;
+    return <p className="fa-muted">{t("当前系统不需要额外授权。", "This system doesn't need any extra permissions.")}</p>;
   }
   const allOk = permissions.every((p) => p.state === "granted" || p.state === "not_applicable");
   return (
@@ -288,24 +299,24 @@ export function PermissionList({
       {hint && !allOk && <div className="fa-perm-hint">{hint}</div>}
       <ul className="fa-perm-list">
         {permissions.map((p) => {
-          const t = PERMISSION_TEXT[p.kind];
+          const text = PERMISSION_TEXT[p.kind];
           const ok = p.state === "granted" || p.state === "not_applicable";
           return (
             <li key={p.kind} className={`fa-perm-card ${ok ? "" : "missing"}`}>
               <div>
                 <strong>
-                  {t.name}
-                  <span className={`fa-badge ${ok ? "ok" : "warn"}`}>{ok ? "已授权" : "未授权"}</span>
+                  {text.name}
+                  <span className={`fa-badge ${ok ? "ok" : "warn"}`}>{ok ? t("已授权", "Granted") : t("未授权", "Not granted")}</span>
                 </strong>
-                <small>{t.why}</small>
+                <small>{text.why}</small>
               </div>
               {!ok && (
                 <span className="fa-perm-actions">
                   <button className="fa-button" onClick={() => api.openPermissionSettings(p.kind).catch((e) => onError?.(String(e)))}>
-                    打开设置
+                    {t("打开设置", "Open settings")}
                   </button>
                   <button className="fa-button primary" onClick={() => api.requestPermission(p.kind)}>
-                    授权
+                    {t("授权", "Authorize")}
                   </button>
                 </span>
               )}

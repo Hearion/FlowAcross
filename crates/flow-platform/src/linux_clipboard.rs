@@ -108,7 +108,12 @@ impl Service {
     fn start() -> Result<Arc<Self>, PlatformError> {
         let (conn, screen) = linux::connect()?;
         let root = conn.setup().roots[screen].root;
-        let fail = |e: &dyn std::fmt::Display| os_err("初始化剪贴板失败", e);
+        let fail = |e: &dyn std::fmt::Display| {
+            os_err(
+                flow_core::i18n::tr("初始化剪贴板失败", "Couldn't set up the clipboard"),
+                e,
+            )
+        };
         let atoms = Atoms::new(&conn)
             .map_err(|e| fail(&e))?
             .reply()
@@ -131,7 +136,12 @@ impl Service {
         conn.xfixes_query_version(5, 0)
             .map_err(|e| fail(&e))?
             .reply()
-            .map_err(|e| os_err("XFixes 不可用", e))?;
+            .map_err(|e| {
+                os_err(
+                    flow_core::i18n::tr("XFixes 不可用", "XFixes isn't available"),
+                    e,
+                )
+            })?;
         conn.xfixes_select_selection_input(
             win,
             atoms.CLIPBOARD,
@@ -161,7 +171,15 @@ impl Service {
         std::thread::Builder::new()
             .name("flowacross-x11-clipboard".into())
             .spawn(move || for_thread.run())
-            .map_err(|e| os_err("无法创建剪贴板线程", e))?;
+            .map_err(|e| {
+                os_err(
+                    flow_core::i18n::tr(
+                        "无法创建剪贴板线程",
+                        "Couldn't create the clipboard thread",
+                    ),
+                    e,
+                )
+            })?;
         Ok(service)
     }
 
@@ -454,7 +472,12 @@ impl Service {
         let offer: Offer = Arc::new(items.into_iter().map(|(t, d)| (t, Arc::new(d))).collect());
         *lock(&self.owned) = Some(offer);
         self.count.fetch_add(1, Ordering::SeqCst);
-        let fail = |e: &dyn std::fmt::Display| os_err("写入剪贴板失败", e);
+        let fail = |e: &dyn std::fmt::Display| {
+            os_err(
+                flow_core::i18n::tr("写入剪贴板失败", "Couldn't write to the clipboard"),
+                e,
+            )
+        };
         self.conn
             .set_selection_owner(self.win, self.atoms.CLIPBOARD, x11rb::CURRENT_TIME)
             .map_err(|e| fail(&e))?;
@@ -468,7 +491,11 @@ impl Service {
         if owner != self.win {
             *lock(&self.owned) = None;
             return Err(PlatformError::Os(
-                "写入剪贴板失败：别的程序正占着剪贴板".into(),
+                flow_core::i18n::tr(
+                    "写入剪贴板失败：别的程序正占着剪贴板",
+                    "Couldn't write to the clipboard: another app is holding it",
+                )
+                .into(),
             ));
         }
         Ok(())
@@ -601,7 +628,11 @@ impl ClipboardAccess for X11Clipboard {
         let uris: Vec<String> = paths.iter().filter_map(|p| path_to_uri(p)).collect();
         if uris.is_empty() {
             return Err(PlatformError::Os(
-                "写入剪贴板失败：没有可用的文件路径".into(),
+                flow_core::i18n::tr(
+                    "写入剪贴板失败：没有可用的文件路径",
+                    "Couldn't write to the clipboard: no usable file paths",
+                )
+                .into(),
             ));
         }
         let a = &self.service.atoms;

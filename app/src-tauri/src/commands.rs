@@ -27,6 +27,8 @@ pub fn finish_onboarding(engine: State<'_, Engine>) {
 
 #[tauri::command]
 pub fn update_settings(engine: State<'_, Engine>, settings: Settings) {
+    // 先换语言再保存：保存后推送的状态和托盘菜单就是新语言。
+    crate::apply_language(settings.language);
     engine.update_settings(settings);
 }
 
@@ -154,9 +156,19 @@ pub fn dismiss_transfer(engine: State<'_, Engine>, id: u64) {
 /// 打开收到的文件所在的文件夹（还没收过文件时先建好）。
 #[tauri::command]
 pub fn open_received_files(engine: State<'_, Engine>) -> Result<(), String> {
-    let dir = engine.receive_dir().ok_or("找不到本机的下载文件夹。")?;
-    std::fs::create_dir_all(dir)
-        .map_err(|e| format!("无法创建文件夹「{}」：{e}", dir.display()))?;
+    let dir = engine.receive_dir().ok_or_else(|| {
+        flow_core::i18n::tr(
+            "找不到本机的下载文件夹。",
+            "Couldn't find the Downloads folder on this computer.",
+        )
+    })?;
+    std::fs::create_dir_all(dir).map_err(|e| {
+        flow_core::tr!(
+            "无法创建文件夹「{}」：{e}",
+            "Couldn't create the folder \"{}\": {e}",
+            dir.display()
+        )
+    })?;
     reveal(dir);
     Ok(())
 }
@@ -181,7 +193,8 @@ pub async fn remove_low_latency(engine: State<'_, Engine>) -> Result<(), String>
 
 #[tauri::command]
 pub fn open_permission_settings(kind: String) -> Result<(), String> {
-    let p = parse_permission(&kind).ok_or("未知的权限类型")?;
+    let p = parse_permission(&kind)
+        .ok_or_else(|| flow_core::i18n::tr("未知的权限类型", "Unknown permission type"))?;
     flow_platform::permissions()
         .open_settings(p)
         .map_err(|e| e.to_string())

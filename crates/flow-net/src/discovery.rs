@@ -158,7 +158,9 @@ impl Discovery {
                                     s.txt_properties.get_property_val_str("name").unwrap_or(""),
                                 ))
                                 .filter(|n| !n.is_empty())
-                                .unwrap_or_else(|| "未命名设备".to_owned()),
+                                .unwrap_or_else(|| {
+                                    flow_core::i18n::tr("未命名设备", "Unnamed device").to_owned()
+                                }),
                                 os: clean_name(
                                     s.txt_properties.get_property_val_str("os").unwrap_or(""),
                                 ),

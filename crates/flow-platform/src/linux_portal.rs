@@ -126,12 +126,16 @@ fn spawn_on_portal_thread(job: Job) -> Result<(), String> {
                 });
             })
             .map(|_| tx)
-            .map_err(|e| format!("无法创建线程：{e}"))
+            .map_err(|e| flow_core::tr!("无法创建线程：{e}", "Couldn't create the thread: {e}"))
     });
     match jobs {
-        Ok(tx) => tx
-            .send(job)
-            .map_err(|_| "流界的 portal 线程已经退出".to_owned()),
+        Ok(tx) => tx.send(job).map_err(|_| {
+            flow_core::i18n::tr(
+                "流界的 portal 线程已经退出",
+                "FlowAcross's portal thread has exited",
+            )
+            .to_owned()
+        }),
         Err(e) => Err(e.clone()),
     }
 }
@@ -302,15 +306,20 @@ async fn prompt<T>(
         Ok(result) => {
             guard.answered = true;
             result.map_err(|e| match e {
-                ashpd::Error::Response(ResponseError::Cancelled) => {
-                    Failure::Denied("在系统的授权窗口里选了拒绝".into())
-                }
+                ashpd::Error::Response(ResponseError::Cancelled) => Failure::Denied(
+                    flow_core::i18n::tr(
+                        "在系统的授权窗口里选了拒绝",
+                        "Access was denied in the system authorization dialog",
+                    )
+                    .into(),
+                ),
                 e => Failure::Broken(portal_error(what, e)),
             })
         }
         // `guard` 在这里被丢掉：关掉弹窗。
-        Err(_) => Err(Failure::Denied(format!(
+        Err(_) => Err(Failure::Denied(flow_core::tr!(
             "{} 秒内没有在系统的授权窗口里选择，窗口已自动关闭",
+            "No choice was made in the system authorization dialog within {} seconds, so it was closed automatically",
             AUTH_TIMEOUT.as_secs()
         ))),
     }
@@ -318,8 +327,9 @@ async fn prompt<T>(
 
 /// 把 portal 的报错换成给用户看的话。
 fn portal_error(what: &str, e: impl std::fmt::Display) -> String {
-    format!(
-        "{what}失败：{e}。请确认系统装有 xdg-desktop-portal 及桌面对应的后端，并在弹出的系统窗口里点了允许"
+    flow_core::tr!(
+        "{what}失败：{e}。请确认系统装有 xdg-desktop-portal 及桌面对应的后端，并在弹出的系统窗口里点了允许",
+        "Couldn't {what}: {e}. Make sure xdg-desktop-portal and the backend for your desktop are installed, and that you chose Allow in the system dialog"
     )
 }
 
@@ -467,7 +477,13 @@ fn remote(need: Need) -> Arc<Remote> {
     let job: Job = Box::new(move || {
         Box::pin(async move {
             let why = match remote_main(rx, &for_task).await {
-                Ok(()) => Failure::Broken("远程桌面会话已结束".into()),
+                Ok(()) => Failure::Broken(
+                    flow_core::i18n::tr(
+                        "远程桌面会话已结束",
+                        "The remote desktop session has ended",
+                    )
+                    .into(),
+                ),
                 Err(why) => why,
             };
             *lock(&for_task.status) = Status::Failed(why);
@@ -575,13 +591,21 @@ impl Sender {
 type BoxStream<'a, T> = Pin<Box<dyn Stream<Item = T> + 'a>>;
 
 async fn remote_main(mut rx: UnboundedReceiver<RemoteCmd>, remote: &Remote) -> Result<(), Failure> {
-    let proxy = RemoteDesktop::new()
-        .await
-        .map_err(|e| portal_error("连接远程桌面 portal ", e))?;
-    let session = proxy
-        .create_session()
-        .await
-        .map_err(|e| portal_error("创建远程桌面会话", e))?;
+    let proxy = RemoteDesktop::new().await.map_err(|e| {
+        portal_error(
+            flow_core::i18n::tr(
+                "连接远程桌面 portal ",
+                "connect to the remote desktop portal",
+            ),
+            e,
+        )
+    })?;
+    let session = proxy.create_session().await.map_err(|e| {
+        portal_error(
+            flow_core::i18n::tr("创建远程桌面会话", "create a remote desktop session"),
+            e,
+        )
+    })?;
     // 剪贴板权限要在会话开始前申请；portal 太旧或桌面不支持时没有，不影响键鼠。
     let clipboard = Clipboard::new().await.ok();
     let clip_ok = match &clipboard {
@@ -604,12 +628,23 @@ async fn remote_main(mut rx: UnboundedReceiver<RemoteCmd>, remote: &Remote) -> R
             .select_devices(&session, devices, None, PersistMode::DoNot)
             .await
             .and_then(|r| r.response())
-            .map_err(|e| portal_error("申请键鼠控制权限", e))?;
+            .map_err(|e| {
+                portal_error(
+                    flow_core::i18n::tr(
+                        "申请键鼠控制权限",
+                        "request permission to control the keyboard and mouse",
+                    ),
+                    e,
+                )
+            })?;
     }
     // 这一步会弹系统窗口（没有可用的令牌时），用户点了才返回；最多等一分钟。
     let started = prompt(
         AuthKind::Inject,
-        "申请键鼠控制权限",
+        flow_core::i18n::tr(
+            "申请键鼠控制权限",
+            "request permission to control the keyboard and mouse",
+        ),
         proxy.connection(),
         async { proxy.start(&session, None).await.and_then(|r| r.response()) },
     )
@@ -625,15 +660,25 @@ async fn remote_main(mut rx: UnboundedReceiver<RemoteCmd>, remote: &Remote) -> R
     if let Some(token) = started.restore_token() {
         save_token(token);
     }
-    let fd = proxy
-        .connect_to_eis(&session)
-        .await
-        .map_err(|e| portal_error("建立输入通道（需要 GNOME 45 / KDE 6.1 以上）", e))?;
+    let fd = proxy.connect_to_eis(&session).await.map_err(|e| {
+        portal_error(
+            flow_core::i18n::tr(
+                "建立输入通道（需要 GNOME 45 / KDE 6.1 以上）",
+                "set up the input channel (requires GNOME 45 / KDE 6.1 or later)",
+            ),
+            e,
+        )
+    })?;
     let context = ei::Context::new(UnixStream::from(fd)).map_err(text)?;
     let (connection, mut events) = context
         .handshake_tokio(EI_NAME, ei::handshake::ContextType::Sender)
         .await
-        .map_err(|e| format!("输入通道握手失败：{e}"))?;
+        .map_err(|e| {
+            flow_core::tr!(
+                "输入通道握手失败：{e}",
+                "The input channel handshake failed: {e}"
+            )
+        })?;
     let mut sender = Sender {
         connection,
         ready: Vec::new(),
@@ -700,10 +745,10 @@ async fn remote_main(mut rx: UnboundedReceiver<RemoteCmd>, remote: &Remote) -> R
                 match event {
                     Some(Ok(EiEvent::Disconnected(_))) | None => {
                         // 算作"没有授权"：下次需要时重新申请。
-                        return Err(Failure::Denied("桌面收回了键鼠控制权限".into()));
+                        return Err(Failure::Denied(flow_core::i18n::tr("桌面收回了键鼠控制权限", "The desktop revoked permission to control the keyboard and mouse").into()));
                     }
                     Some(Ok(event)) => sender.on_event(event),
-                    Some(Err(e)) => return Err(format!("输入通道出错：{e}").into()),
+                    Some(Err(e)) => return Err(flow_core::tr!("输入通道出错：{e}", "The input channel reported an error: {e}").into()),
                 }
             }
             Some(change) = owner_changed.next() => {
@@ -858,7 +903,7 @@ impl Selection for PortalSelection {
             let mut clip = lock(&remote.clip);
             if !clip.available {
                 return Err(PlatformError::Os(
-                    "写入剪贴板失败：还没有拿到桌面的剪贴板权限（请在系统弹窗里点允许）".into(),
+                    flow_core::i18n::tr("写入剪贴板失败：还没有拿到桌面的剪贴板权限（请在系统弹窗里点允许）", "Couldn't write to the clipboard: the desktop hasn't granted clipboard permission yet (choose Allow in the system dialog)").into(),
                 ));
             }
             clip.owned = Some(offer);
@@ -1014,7 +1059,12 @@ async fn arm(
         .zones(session)
         .await
         .and_then(|r| r.response())
-        .map_err(|e| portal_error("读取屏幕区域", e))?;
+        .map_err(|e| {
+            portal_error(
+                flow_core::i18n::tr("读取屏幕区域", "read the screen zones"),
+                e,
+            )
+        })?;
     let regions: Vec<(i32, i32, i32, i32)> = zones
         .regions()
         .iter()
@@ -1044,15 +1094,25 @@ async fn arm(
         .set_pointer_barriers(session, &barriers, zones.zone_set())
         .await
         .and_then(|r| r.response())
-        .map_err(|e| portal_error("设置屏幕边的捕获屏障", e))?
+        .map_err(|e| {
+            portal_error(
+                flow_core::i18n::tr(
+                    "设置屏幕边的捕获屏障",
+                    "set up the capture barriers at the screen edges",
+                ),
+                e,
+            )
+        })?
         .failed_barriers()
         .iter()
         .map(|id| id.get())
         .collect();
-    portal
-        .enable(session)
-        .await
-        .map_err(|e| portal_error("启用键鼠捕获", e))?;
+    portal.enable(session).await.map_err(|e| {
+        portal_error(
+            flow_core::i18n::tr("启用键鼠捕获", "enable keyboard and mouse capture"),
+            e,
+        )
+    })?;
     Ok(plan
         .into_iter()
         .filter(|(id, _, _)| !failed.contains(id))
@@ -1084,12 +1144,22 @@ async fn capture_main(
     let Some(portal) = unless_stopped(&mut rx, InputCapture::new()).await else {
         return Ok(());
     };
-    let portal = portal
-        .map_err(|e| portal_error("连接输入捕获 portal（需要 GNOME 45 / KDE 6.1 以上）", e))?;
+    let portal = portal.map_err(|e| {
+        portal_error(
+            flow_core::i18n::tr(
+                "连接输入捕获 portal（需要 GNOME 45 / KDE 6.1 以上）",
+                "connect to the input capture portal (requires GNOME 45 / KDE 6.1 or later)",
+            ),
+            e,
+        )
+    })?;
     // 这一步可能弹系统窗口：最多等一分钟，被叫停时弹窗跟着关掉。
     let asked = prompt(
         AuthKind::Capture,
-        "申请键鼠捕获权限",
+        flow_core::i18n::tr(
+            "申请键鼠捕获权限",
+            "request permission to capture the keyboard and mouse",
+        ),
         portal.connection(),
         portal.create_session(None, Capabilities::Keyboard | Capabilities::Pointer),
     );
@@ -1109,12 +1179,31 @@ async fn capture_main(
             }
         };
     }
-    let fd = step!(portal.connect_to_eis(&session)).map_err(|e| portal_error("建立输入通道", e))?;
+    let fd = step!(portal.connect_to_eis(&session)).map_err(|e| {
+        portal_error(
+            flow_core::i18n::tr("建立输入通道", "set up the input channel"),
+            e,
+        )
+    })?;
     let context = ei::Context::new(UnixStream::from(fd)).map_err(text)?;
-    let (connection, mut events) =
-        step!(context.handshake_tokio(EI_NAME, ei::handshake::ContextType::Receiver))
-            .map_err(|e| format!("输入通道握手失败：{e}"))?;
-    let fail = |e: ashpd::Error| portal_error("订阅键鼠捕获的通知", e);
+    let (connection, mut events) = step!(
+        context.handshake_tokio(EI_NAME, ei::handshake::ContextType::Receiver)
+    )
+    .map_err(|e| {
+        flow_core::tr!(
+            "输入通道握手失败：{e}",
+            "The input channel handshake failed: {e}"
+        )
+    })?;
+    let fail = |e: ashpd::Error| {
+        portal_error(
+            flow_core::i18n::tr(
+                "订阅键鼠捕获的通知",
+                "subscribe to keyboard and mouse capture notifications",
+            ),
+            e,
+        )
+    };
     let mut activated = Box::pin(step!(portal.receive_activated()).map_err(fail)?);
     let mut deactivated = Box::pin(step!(portal.receive_deactivated()).map_err(fail)?);
     let mut zones_changed = Box::pin(step!(portal.receive_zones_changed()).map_err(fail)?);
@@ -1188,10 +1277,10 @@ async fn capture_main(
                 let event = match event {
                     Some(Ok(EiEvent::Disconnected(_))) | None => {
                         // 桌面单方面结束了捕获：算作"没有授权"，下次需要时重新申请。
-                        return Err(Failure::Denied("桌面收回了键鼠捕获权限".into()));
+                        return Err(Failure::Denied(flow_core::i18n::tr("桌面收回了键鼠捕获权限", "The desktop revoked permission to capture the keyboard and mouse").into()));
                     }
                     Some(Ok(event)) => event,
-                    Some(Err(e)) => return Err(format!("输入通道出错：{e}").into()),
+                    Some(Err(e)) => return Err(flow_core::tr!("输入通道出错：{e}", "The input channel reported an error: {e}").into()),
                 };
                 if let EiEvent::SeatAdded(e) = &event {
                     e.seat.bind_capabilities(
@@ -1282,7 +1371,12 @@ pub struct PortalCapture {
 impl CaptureTrait for PortalCapture {
     fn start(&mut self, handler: CaptureHandler) -> Result<(), PlatformError> {
         self.stop();
-        let spawn_error = |e: std::io::Error| PlatformError::Os(format!("无法创建输入线程：{e}"));
+        let spawn_error = |e: std::io::Error| {
+            PlatformError::Os(flow_core::tr!(
+                "无法创建输入线程：{e}",
+                "Couldn't create the input thread: {e}"
+            ))
+        };
         let want = Arc::new(AtomicBool::new(false));
         let shared = Arc::new(CaptureShared {
             handler: Mutex::new(handler),

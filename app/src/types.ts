@@ -143,7 +143,11 @@ export interface Settings {
   menu_bar_latency: boolean;
   /** 文件和图片传输的限速，KB/s；0 为不限速。 */
   transfer_limit_kb: number;
+  /** 界面语言：跟随系统（中文系统用中文，其他用英文）、中文或英文。 */
+  language: LanguagePref;
 }
+
+export type LanguagePref = "auto" | "zh" | "en";
 
 /** 一组按键（flow-core hotkeys::KeyCombo）：`mods` 是修饰键位掩码（见 keys.ts 的 MOD），`key` 是 HID 键码。 */
 export interface KeyCombo {
@@ -299,6 +303,8 @@ export interface StateView {
   auth_prompt: AuthPromptView | null;
   /** 没拿到授权的事：提示并给「重新授权」。 */
   auth_denied: AuthKind[];
+  /** 界面实际使用的语言（「跟随系统」已经按系统语言换算好）。 */
+  lang: "zh" | "en";
 }
 
 /** capture：捕获这台电脑的键鼠（切到别的电脑要用）；inject：控制这台电脑的键鼠（别的电脑过来要用）。 */

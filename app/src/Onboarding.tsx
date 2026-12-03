@@ -1,10 +1,11 @@
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import { api } from "./api";
+import { isEn, t } from "./i18n";
 import { NearbyList, OS_TEXT, PermissionList, Scanning } from "./Dialogs";
 import type { StateView } from "./types";
 import { CheckIcon, CursorIcon, Logo, OsIcon, motion } from "./ui";
 
-const STEPS = ["命名设备", "系统权限", "发现配对"] as const;
+const STEPS = [t("命名设备", "Name"), t("系统权限", "Permissions"), t("发现配对", "Pair")] as const;
 
 export function Onboarding({ state }: { state: StateView }) {
   const [step, setStep] = useState(0);
@@ -40,7 +41,8 @@ export function Onboarding({ state }: { state: StateView }) {
         <div className="fa-onboarding-brand" data-tauri-drag-region>
           <Logo size={30} />
           <span>
-            流界 <span className="fa-onboarding-wordmark">FlowAcross</span>
+            {!isEn() && "流界 "}
+            <span className="fa-onboarding-wordmark">FlowAcross</span>
           </span>
         </div>
 
@@ -48,18 +50,18 @@ export function Onboarding({ state }: { state: StateView }) {
         <div className="fa-onboarding-illustration" aria-hidden="true">
           <div className="fa-onboarding-screen local">
             <div>
-              <span>本机</span>
+              <span>{t("本机", "This computer")}</span>
               <OsIcon os={state.local.os} size={12} />
             </div>
-            <strong>{name.trim() || "这台电脑"}</strong>
+            <strong>{name.trim() || t("这台电脑", "This computer")}</strong>
           </div>
           <div className="fa-onboarding-seam" />
           <div className="fa-onboarding-screen remote">
             <div>
-              <span>相邻电脑</span>
+              <span>{t("相邻电脑", "Next to it")}</span>
               <OsIcon os={state.local.os === "MacOs" ? "Windows" : "MacOs"} size={12} />
             </div>
-            <strong>另一台电脑</strong>
+            <strong>{t("另一台电脑", "Another computer")}</strong>
           </div>
           <div className="fa-onboarding-cursor">
             <CursorIcon size={20} />
@@ -68,17 +70,22 @@ export function Onboarding({ state }: { state: StateView }) {
 
         <div className="fa-onboarding-pitch">
           <p className="fa-onboarding-hero">
-            一套键鼠，
+            {t("一套键鼠，", "One keyboard and mouse,")}
             <br />
-            自由跨屏
+            {t("自由跨屏", "every screen")}
           </p>
-          <p>把显示器按实际位置排好，光标越过屏幕边缘即可切换电脑。局域网加密直连，无需账号。</p>
+          <p>
+            {t(
+              "把显示器按实际位置排好，光标越过屏幕边缘即可切换电脑。局域网加密直连，无需账号。",
+              "Arrange your displays the way they sit on your desk, then move the pointer past a screen edge to switch computers. Encrypted and direct over your local network, no account needed.",
+            )}
+          </p>
         </div>
       </div>
 
       <div className="fa-onboarding-form">
         <div>
-          <ol className="fa-onboarding-steps" aria-label="首次设置进度" ref={markers}>
+          <ol className="fa-onboarding-steps" aria-label={t("首次设置进度", "Setup progress")} ref={markers}>
             {STEPS.map((s, i) => (
               <Fragment key={s}>
                 <li className={i < step ? "done" : ""} aria-current={i === step ? "step" : undefined}>
@@ -94,11 +101,11 @@ export function Onboarding({ state }: { state: StateView }) {
             {step === 0 && (
               <section className="fa-onboarding-step">
                 <header>
-                  <h1 className="fa-secondary-title">给这台电脑起个名字</h1>
-                  <p>同一局域网下的其他电脑会通过这个名字识别并配对，之后可以在设置里更改。</p>
+                  <h1 className="fa-secondary-title">{t("给这台电脑起个名字", "Name this computer")}</h1>
+                  <p>{t("同一局域网下的其他电脑会通过这个名字识别并配对，之后可以在设置里更改。", "Other computers on your local network will see this name when pairing. You can change it later in Settings.")}</p>
                 </header>
                 <label className="fa-field">
-                  <span>设备名称</span>
+                  <span>{t("设备名称", "Device name")}</span>
                   <span className="fa-text-field large">
                     <input
                       autoFocus
@@ -111,10 +118,10 @@ export function Onboarding({ state }: { state: StateView }) {
                   </span>
                 </label>
                 <div className="fa-fact-card">
-                  <span>本机系统环境</span>
+                  <span>{t("本机系统环境", "This computer")}</span>
                   <span>
                     <OsIcon os={state.local.os} size={13} /> {OS_TEXT[state.local.os]}
-                    {screens > 0 && ` · ${screens} 块显示器`}
+                    {screens > 0 && t(` · ${screens} 块显示器`, ` · ${screens} display${screens === 1 ? "" : "s"}`)}
                   </span>
                 </div>
               </section>
@@ -123,8 +130,13 @@ export function Onboarding({ state }: { state: StateView }) {
             {step === 1 && (
               <section className="fa-onboarding-step">
                 <header>
-                  <h1 className="fa-secondary-title">授予系统控制权限</h1>
-                  <p>流界需要这些权限才能在电脑之间传递键盘和鼠标，数据只在局域网里传输。授权后如果状态没有变化，重新打开流界即可。</p>
+                  <h1 className="fa-secondary-title">{t("授予系统控制权限", "Grant system permissions")}</h1>
+                  <p>
+                    {t(
+                      "流界需要这些权限才能在电脑之间传递键盘和鼠标，数据只在局域网里传输。授权后如果状态没有变化，重新打开流界即可。",
+                      "FlowAcross needs these permissions to pass your keyboard and mouse between computers. Data stays on your local network. If the status doesn't change after you grant them, reopen FlowAcross.",
+                    )}
+                  </p>
                 </header>
                 <PermissionList permissions={state.permissions} hint={state.permission_hint} />
               </section>
@@ -133,11 +145,11 @@ export function Onboarding({ state }: { state: StateView }) {
             {step === 2 && (
               <section className="fa-onboarding-step">
                 <header>
-                  <h1 className="fa-secondary-title">连接附近的电脑</h1>
-                  <p>在另一台电脑上打开流界，它会自动出现在下方。也可以先进入主界面，稍后再点「添加设备」。</p>
+                  <h1 className="fa-secondary-title">{t("连接附近的电脑", "Connect a nearby computer")}</h1>
+                  <p>{t("在另一台电脑上打开流界，它会自动出现在下方。也可以先进入主界面，稍后再点「添加设备」。", 'Open FlowAcross on another computer and it will appear below. You can also go to the main window now and click "Add device" later.')}</p>
                 </header>
                 <NearbyList nearby={state.nearby} />
-                <Scanning>持续查找局域网中的流界设备…</Scanning>
+                <Scanning>{t("持续查找局域网中的流界设备…", "Still looking for FlowAcross devices on your network…")}</Scanning>
               </section>
             )}
           </div>
@@ -145,16 +157,16 @@ export function Onboarding({ state }: { state: StateView }) {
 
         <div className="fa-onboarding-actions">
           <button className={`fa-button ${step === 0 ? "fa-invisible" : ""}`} onClick={() => setStep(step - 1)}>
-            上一步
+            {t("上一步", "Back")}
           </button>
           <div>
             {step < STEPS.length - 1 && (
               <button className="fa-button ghost" onClick={skip}>
-                跳过引导
+                {t("跳过引导", "Skip setup")}
               </button>
             )}
             <button className="fa-button primary" onClick={next}>
-              {step === STEPS.length - 1 ? "进入流界" : step === 1 && !allGranted ? "稍后再说" : "下一步"}
+              {step === STEPS.length - 1 ? t("进入流界", "Open FlowAcross") : step === 1 && !allGranted ? t("稍后再说", "Not now") : t("下一步", "Next")}
             </button>
           </div>
         </div>

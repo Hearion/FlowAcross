@@ -90,7 +90,12 @@ fn service() -> Result<Arc<Service>, PlatformError> {
 
 impl Service {
     fn start() -> Result<Arc<Self>, PlatformError> {
-        let fail = |e: &dyn std::fmt::Display| os_err("初始化剪贴板失败", e);
+        let fail = |e: &dyn std::fmt::Display| {
+            os_err(
+                flow_core::i18n::tr("初始化剪贴板失败", "Couldn't set up the clipboard"),
+                e,
+            )
+        };
         let conn = linux_wl::connect()?;
         let (globals, mut queue): (GlobalList, EventQueue<State>) =
             registry_queue_init(&conn).map_err(|e| fail(&e))?;
@@ -98,7 +103,7 @@ impl Service {
         let seat: wl_seat::WlSeat = globals.bind(&qh, 1..=7, ()).map_err(|e| fail(&e))?;
         let manager: ZwlrDataControlManagerV1 = globals.bind(&qh, 1..=2, ()).map_err(|_| {
             PlatformError::Os(
-                "合成器不支持后台读写剪贴板的协议（wlr-data-control），无法同步剪贴板".into(),
+                flow_core::i18n::tr("合成器不支持后台读写剪贴板的协议（wlr-data-control），无法同步剪贴板", "The compositor doesn't support the protocol for reading and writing the clipboard in the background (wlr-data-control), so the clipboard can't be synced").into(),
             )
         })?;
         let device = manager.get_data_device(&seat, &qh, ());
@@ -119,7 +124,15 @@ impl Service {
         std::thread::Builder::new()
             .name("flowacross-wl-clipboard".into())
             .spawn(move || while queue.blocking_dispatch(&mut state).is_ok() {})
-            .map_err(|e| os_err("无法创建剪贴板线程", e))?;
+            .map_err(|e| {
+                os_err(
+                    flow_core::i18n::tr(
+                        "无法创建剪贴板线程",
+                        "Couldn't create the clipboard thread",
+                    ),
+                    e,
+                )
+            })?;
         Ok(service)
     }
 
@@ -195,7 +208,12 @@ impl Service {
             shared.owned = Some((offer, source));
             self.count.fetch_add(1, Ordering::SeqCst);
         }
-        self.conn.flush().map_err(|e| os_err("写入剪贴板失败", e))
+        self.conn.flush().map_err(|e| {
+            os_err(
+                flow_core::i18n::tr("写入剪贴板失败", "Couldn't write to the clipboard"),
+                e,
+            )
+        })
     }
 }
 
@@ -397,7 +415,11 @@ impl ClipboardAccess for WlClipboard {
         let uris: Vec<String> = paths.iter().filter_map(|p| path_to_uri(p)).collect();
         if uris.is_empty() {
             return Err(PlatformError::Os(
-                "写入剪贴板失败：没有可用的文件路径".into(),
+                flow_core::i18n::tr(
+                    "写入剪贴板失败：没有可用的文件路径",
+                    "Couldn't write to the clipboard: no usable file paths",
+                )
+                .into(),
             ));
         }
         // text/uri-list 每行以 CRLF 结尾；GNOME 的格式第一行是操作，行间用 LF，末尾不换行。

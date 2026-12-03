@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "流界 FlowAcross",
+        "title": "FlowAcross",
         "width": 1120,
         "height": 740,
         "minWidth": 900,
@@ -46,7 +46,12 @@
     },
     "targets": "all",
     "category": "Utility",
-    "shortDescription": "一套键鼠，自由跨屏",
+    "shortDescription": "One keyboard and mouse across all your screens",
+    "macOS": {
+      "files": {
+        "Resources/zh-Hans.lproj/InfoPlist.strings": "zh-Hans.lproj/InfoPlist.strings"
+      }
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

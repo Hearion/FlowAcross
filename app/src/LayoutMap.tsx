@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { t } from "./i18n";
 import type { DeviceView, Display, EdgeMapping, Layout } from "./types";
 import { CursorIcon, LayoutIcon, OsIcon, Select, Tip, motion, resolution, statusText } from "./ui";
 
@@ -58,8 +59,8 @@ const TOUCH = 1;
 const CORNER = 48;
 
 export const MAPPINGS: { value: EdgeMapping; label: string; desc: string }[] = [
-  { value: "Continuous", label: "严格对齐", desc: "只能从两块屏幕相贴的部分穿过" },
-  { value: "Proportional", label: "按比例", desc: "整条边都能穿过，按比例对应" },
+  { value: "Continuous", label: t("严格对齐", "Aligned"), desc: t("只能从两块屏幕相贴的部分穿过", "Cross only where the two screens touch") },
+  { value: "Proportional", label: t("按比例", "Proportional"), desc: t("整条边都能穿过，按比例对应", "Cross anywhere along the edge, mapped proportionally") },
 ];
 
 function bounds(displays: Display[]) {
@@ -251,17 +252,20 @@ export function LayoutMap({ layout, devices, selected, onSelect, onDrop, reserve
   const dragging = !!held && Math.abs(held.dx) + Math.abs(held.dy) > 4;
 
   return (
-    <section className="fa-map" aria-label="显示器布局">
+    <section className="fa-map" aria-label={t("显示器布局", "Display layout")}>
       <div className="fa-map-header">
         <div>
           <h2>
-            <LayoutIcon /> 显示器编排
+            <LayoutIcon /> {t("显示器编排", "Display arrangement")}
           </h2>
           <span>
-            {deviceCount} 台设备 · {layout.displays.length} 块屏幕
+            {t(
+              `${deviceCount} 台设备 · ${layout.displays.length} 块屏幕`,
+              `${deviceCount} device${deviceCount === 1 ? "" : "s"} · ${layout.displays.length} screen${layout.displays.length === 1 ? "" : "s"}`,
+            )}
           </span>
         </div>
-        <Select label="尺寸不同的屏幕怎么跨过去" prefix="跨边方式" value={mapping} options={MAPPINGS} onChange={onMapping} />
+        <Select label={t("尺寸不同的屏幕怎么跨过去", "How to cross between screens of different sizes")} prefix={t("跨边方式", "Edge mapping")} value={mapping} options={MAPPINGS} onChange={onMapping} />
       </div>
 
       <div className={`fa-canvas-grid ${dragging ? "dragging" : ""}`}>
@@ -273,7 +277,8 @@ export function LayoutMap({ layout, devices, selected, onSelect, onDrop, reserve
             const lead = leads.has(d);
             const active = !!dev?.has_input && lead;
             const offline = !dev || dev.status === "offline";
-            const state = dev ? statusText(dev) : "离线";
+            const state = dev ? statusText(dev) : t("离线", "Offline");
+            const online = !!dev && dev.status === "connected" && !dev.paused && !dev.remote_paused && !dev.locked;
             const isolated = deviceCount > 1 && !linked.has(d.id.device);
             const cls = [
               "fa-screen",
@@ -286,7 +291,11 @@ export function LayoutMap({ layout, devices, selected, onSelect, onDrop, reserve
             ].join(" ");
             const spec = resolution(d, dev?.os ?? "Other");
             return (
-              <Tip key={box.key} text={moving ? undefined : `${dev?.name ?? ""} · ${d.name} · ${spec}${isolated ? "。没有和其他电脑的屏幕相贴，键鼠跨不过来" : ""}`}><button
+              <Tip key={box.key} text={
+                  moving
+                    ? undefined
+                    : `${dev?.name ?? ""} · ${d.name} · ${spec}${isolated ? t("。没有和其他电脑的屏幕相贴，键鼠跨不过来", ". Not touching any other computer's screen, so the keyboard and mouse can't cross to it") : ""}`
+                }><button
                 type="button"
                 data-screen-id={box.key}
                 className={cls}
@@ -298,7 +307,7 @@ export function LayoutMap({ layout, devices, selected, onSelect, onDrop, reserve
                   transform: moving ? `translate(${held.dx}px, ${held.dy}px)` : undefined,
                 }}
                 aria-pressed={selected === d.id.device}
-                aria-label={`${dev?.name ?? ""} · ${d.name}${active ? "，键鼠在此" : `，${state}`}`}
+                aria-label={`${dev?.name ?? ""} · ${d.name}${active ? t("，键鼠在此", ", keyboard & mouse here") : t(`，${state}`, `, ${state}`)}`}
                
                 onPointerDown={(e) => onPointerDown(e, d.id.device)}
                 onClick={() => onSelect(d.id.device)}
@@ -311,21 +320,21 @@ export function LayoutMap({ layout, devices, selected, onSelect, onDrop, reserve
                       <OsIcon os={dev.os} size={16} />
                     </span>
                   )}
-                  <span className="fa-display-name">{lead ? dev?.name : "扩展屏"}</span>
+                  <span className="fa-display-name">{lead ? dev?.name : t("扩展屏", "Extended display")}</span>
                 </span>
                 <span className="fa-display-meta">{spec}</span>
                 {/* 这是设备级的标记：只知道键鼠在哪台电脑，不知道光标在它的哪块屏幕上，所以只标在主屏幕上。 */}
                 {active ? (
                   <span className="fa-display-state">
-                    <CursorIcon size={11} /> <span>键鼠在此</span>
+                    <CursorIcon size={11} /> <span>{t("键鼠在此", "Keyboard & mouse here")}</span>
                   </span>
                 ) : (
                   lead &&
                   dev &&
-                  (dev.status !== "local" && state !== "在线" ? (
+                  (dev.status !== "local" && !online ? (
                     <span className={`fa-display-state ${offline && dev.manual ? "attention" : "neutral"}`}>{state}</span>
                   ) : (
-                    isolated && <span className="fa-display-state attention">未相贴</span>
+                    isolated && <span className="fa-display-state attention">{t("未相贴", "Not touching")}</span>
                   ))
                 )}
               </button></Tip>
@@ -339,7 +348,7 @@ export function LayoutMap({ layout, devices, selected, onSelect, onDrop, reserve
             const length = Math.max(12, to - from - GAP - 8);
             const start = Math.round((from + to - length) / 2);
             return (
-              <Tip key={l.key} text="跨屏接缝，点一下切换映射"><button
+              <Tip key={l.key} text={t("跨屏接缝，点一下切换映射", "Crossing seam. Click to switch edge mapping.")}><button
                 type="button"
                 className={`fa-seam ${l.vertical ? "fa-seam-v" : "fa-seam-h"}`}
                 style={
@@ -348,7 +357,7 @@ export function LayoutMap({ layout, devices, selected, onSelect, onDrop, reserve
                     : { top: edgeY(l.y) - SEAM / 2, left: start, width: length }
                 }
                
-                aria-label={`切换跨屏映射，当前为${mappingLabel}`}
+                aria-label={t(`切换跨屏映射，当前为${mappingLabel}`, `Switch edge mapping, currently ${mappingLabel}`)}
                 onClick={toggleMapping}
               >
                 <span className="fa-seam-preview" aria-hidden="true" />
@@ -362,20 +371,25 @@ export function LayoutMap({ layout, devices, selected, onSelect, onDrop, reserve
       <div className="fa-map-footer">
         <span>
           <i className={`fa-seam-key ${links.length ? "enabled" : ""}`} />
-          {links.length ? `${links.length} 条跨屏接缝` : "暂无可用跨屏接缝"}
+          {links.length ? t(`${links.length} 条跨屏接缝`, `${links.length} crossing seam${links.length === 1 ? "" : "s"}`) : t("暂无可用跨屏接缝", "No crossing seams yet")}
         </span>
         <span>
           <i className="fa-input-key" />
-          键鼠所在
+          {t("键鼠所在", "Keyboard & mouse")}
         </span>
         {apart.length > 0 ? (
           <span className="fa-map-hint attention">
             {links.length === 0
-              ? "不同电脑的屏幕还没有相贴，拖到挨在一起才能跨屏"
-              : `${apart.length === 1 ? `「${apart[0]}」` : `${apart.length} 台电脑`}还没和其他电脑的屏幕相贴，键鼠跨不过去`}
+              ? t("不同电脑的屏幕还没有相贴，拖到挨在一起才能跨屏", "Screens of different computers aren't touching yet. Drag them together to cross between them.")
+              : t(
+                  `${apart.length === 1 ? `「${apart[0]}」` : `${apart.length} 台电脑`}还没和其他电脑的屏幕相贴，键鼠跨不过去`,
+                  apart.length === 1
+                    ? `"${apart[0]}" isn't touching another computer's screen, so the keyboard and mouse can't cross to it`
+                    : `${apart.length} computers aren't touching another computer's screen, so the keyboard and mouse can't cross to them`,
+                )}
           </span>
         ) : (
-          <span className="fa-map-hint">方向键也可移动已聚焦设备</span>
+          <span className="fa-map-hint">{t("方向键也可移动已聚焦设备", "Arrow keys also move the focused device")}</span>
         )}
       </div>
     </section>

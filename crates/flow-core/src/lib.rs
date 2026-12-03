@@ -15,6 +15,7 @@
 //! - [`hotkeys`]：自定义快捷键与快捷键映射。
 //! - [`diagnose`]：连接失败的原因和排查步骤、睡眠唤醒的判断。
 //! - [`autolock`]：按前台应用自动锁定在本机的判定、连接延迟的分级。
+//! - [`i18n`]：界面语言（中文 / 英文）和中英文案的选择。
 
 pub mod autolock;
 pub mod clipboard;
@@ -23,6 +24,7 @@ pub mod diagnose;
 pub mod files;
 pub mod geometry;
 pub mod hotkeys;
+pub mod i18n;
 pub mod keys;
 pub mod layout;
 pub mod pairing;

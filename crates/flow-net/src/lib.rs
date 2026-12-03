@@ -23,23 +23,29 @@ pub const ALPN: &[u8] = b"flowacross/1";
 
 #[derive(Debug, Error)]
 pub enum NetError {
-    #[error("读写身份文件失败：{0}")]
+    #[error("{}", flow_core::tr!("读写身份文件失败：{}", "Couldn't read or write the identity file: {}", .0))]
     Io(#[from] std::io::Error),
-    #[error("生成设备证书失败：{0}")]
+    #[error("{}", flow_core::tr!("生成设备证书失败：{}", "Couldn't generate the device certificate: {}", .0))]
     Cert(#[from] rcgen::Error),
-    #[error("TLS 配置失败：{0}")]
+    #[error("{}", flow_core::tr!("TLS 配置失败：{}", "TLS configuration failed: {}", .0))]
     Tls(#[from] rustls::Error),
-    #[error("连接已断开：{0}")]
+    #[error("{}", flow_core::tr!("连接已断开：{}", "Connection lost: {}", .0))]
     Connection(#[from] quinn::ConnectionError),
-    #[error("发送失败：{0}")]
+    #[error("{}", flow_core::tr!("发送失败：{}", "Send failed: {}", .0))]
     Write(#[from] quinn::WriteError),
-    #[error("接收失败：{0}")]
+    #[error("{}", flow_core::tr!("接收失败：{}", "Receive failed: {}", .0))]
     Read(#[from] quinn::ReadError),
-    #[error("协议错误：{0}")]
+    #[error("{}", flow_core::tr!("协议错误：{}", "Protocol error: {}", .0))]
     Protocol(#[from] flow_core::protocol::ProtocolError),
-    #[error("对方没有提供设备证书")]
+    #[error(
+        "{}",
+        flow_core::i18n::tr(
+            "对方没有提供设备证书",
+            "The other device didn't provide a device certificate"
+        )
+    )]
     NoPeerCertificate,
-    #[error("mDNS 失败：{0}")]
+    #[error("{}", flow_core::tr!("mDNS 失败：{}", "mDNS failed: {}", .0))]
     Mdns(#[from] mdns_sd::Error),
     #[error("{0}")]
     Other(String),

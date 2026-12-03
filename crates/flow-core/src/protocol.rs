@@ -353,9 +353,9 @@ impl From<InputEvent> for Message {
 
 #[derive(Debug, Error)]
 pub enum ProtocolError {
-    #[error("帧长度 {0} 超过上限")]
+    #[error("{}", crate::tr!("帧长度 {} 超过上限", "Frame length {} exceeds the limit", .0))]
     TooLarge(usize),
-    #[error("消息编解码失败: {0}")]
+    #[error("{}", crate::tr!("消息编解码失败: {}", "Couldn't encode or decode the message: {}", .0))]
     Codec(#[from] postcard::Error),
 }
 

@@ -383,7 +383,12 @@ impl InputCapture for MacCapture {
                 let stop = self.stop.clone();
                 move || run_tap(handler, tx, stop)
             })
-            .map_err(|e| PlatformError::Os(format!("无法创建输入线程：{e}")))?;
+            .map_err(|e| {
+                PlatformError::Os(flow_core::tr!(
+                    "无法创建输入线程：{e}",
+                    "Couldn't create the input thread: {e}"
+                ))
+            })?;
         match rx.recv() {
             Ok(Ok(rl)) => {
                 self.run_loop = Some(rl);
@@ -394,7 +399,10 @@ impl InputCapture for MacCapture {
                 let _ = thread.join();
                 Err(e)
             }
-            Err(_) => Err(PlatformError::Os("输入线程意外退出".into())),
+            Err(_) => Err(PlatformError::Os(
+                flow_core::i18n::tr("输入线程意外退出", "The input thread exited unexpectedly")
+                    .into(),
+            )),
         }
     }
 
@@ -454,7 +462,7 @@ fn run_tap(
         if tap.is_null() {
             drop(Box::from_raw(state));
             let _ = ready.send(Err(PlatformError::Os(
-                "系统拒绝创建键鼠监听（CGEventTapCreate 返回空）".into(),
+                flow_core::i18n::tr("系统拒绝创建键鼠监听（CGEventTapCreate 返回空）", "The system refused to create the keyboard and mouse listener (CGEventTapCreate returned null)").into(),
             )));
             return;
         }
@@ -565,7 +573,10 @@ impl MacInjector {
         unsafe {
             let source = CGEventSourceCreate(1); // kCGEventSourceStateHIDSystemState
             if source.is_null() {
-                return Err(PlatformError::Os("CGEventSourceCreate 失败".into()));
+                return Err(PlatformError::Os(
+                    flow_core::i18n::tr("CGEventSourceCreate 失败", "CGEventSourceCreate failed")
+                        .into(),
+                ));
             }
             CGEventSourceSetLocalEventsSuppressionInterval(source, 0.0);
             let probe = CGEventCreate(std::ptr::null_mut());
@@ -602,7 +613,13 @@ impl MacInjector {
     /// `position_flags` 是键盘事件按键位固定带的标志（见 [`key_position_flags`]），鼠标事件传 0。
     fn post(&self, event: CGEventRef, position_flags: u64) -> Result<(), PlatformError> {
         if event.is_null() {
-            return Err(PlatformError::Os("创建系统输入事件失败".into()));
+            return Err(PlatformError::Os(
+                flow_core::i18n::tr(
+                    "创建系统输入事件失败",
+                    "Couldn't create the system input event",
+                )
+                .into(),
+            ));
         }
         // SAFETY: event 由 CGEventCreate* 返回（+1），发送后释放。
         unsafe {
@@ -723,7 +740,15 @@ fn post_media_key(kind: i32, down: bool, repeat: bool) -> Result<(), PlatformErr
             CGEventPost(HID_TAP, event);
         }
     })
-    .ok_or_else(|| PlatformError::Os("创建系统媒体键事件失败".into()))
+    .ok_or_else(|| {
+        PlatformError::Os(
+            flow_core::i18n::tr(
+                "创建系统媒体键事件失败",
+                "Couldn't create the system media key event",
+            )
+            .into(),
+        )
+    })
 }
 
 fn button_number(b: MouseButton) -> u32 {
@@ -923,7 +948,9 @@ impl crate::ClipboardAccess for MacClipboard {
             if pb.setString_forType(&s, unsafe { objc2_app_kit::NSPasteboardTypeString }) {
                 Ok(())
             } else {
-                Err(PlatformError::Os("写入剪贴板失败".into()))
+                Err(PlatformError::Os(
+                    flow_core::i18n::tr("写入剪贴板失败", "Couldn't write to the clipboard").into(),
+                ))
             }
         })
     }
@@ -973,7 +1000,9 @@ impl crate::ClipboardAccess for MacClipboard {
             if pb.writeObjects(&array) {
                 Ok(())
             } else {
-                Err(PlatformError::Os("写入剪贴板失败".into()))
+                Err(PlatformError::Os(
+                    flow_core::i18n::tr("写入剪贴板失败", "Couldn't write to the clipboard").into(),
+                ))
             }
         })
     }
@@ -1021,7 +1050,9 @@ impl crate::ClipboardAccess for MacClipboard {
             if pb.setData_forType(Some(&data), unsafe { objc2_app_kit::NSPasteboardTypePNG }) {
                 Ok(())
             } else {
-                Err(PlatformError::Os("写入剪贴板失败".into()))
+                Err(PlatformError::Os(
+                    flow_core::i18n::tr("写入剪贴板失败", "Couldn't write to the clipboard").into(),
+                ))
             }
         })
     }

@@ -213,7 +213,12 @@ impl InputCapture for X11Capture {
         let thread = std::thread::Builder::new()
             .name("flowacross-x11-input".into())
             .spawn(move || run(for_thread, handler))
-            .map_err(|e| os_err("无法创建输入线程", e))?;
+            .map_err(|e| {
+                os_err(
+                    flow_core::i18n::tr("无法创建输入线程", "Couldn't create the input thread"),
+                    e,
+                )
+            })?;
         *ACTIVE.lock().unwrap_or_else(|e| e.into_inner()) = Some(shared.clone());
         self.shared = Some(shared);
         self.thread = Some(thread);
@@ -256,27 +261,73 @@ fn open(accept_xtest: bool) -> Result<Shared, PlatformError> {
     let root = conn.setup().roots[screen].root;
 
     conn.xinput_xi_query_version(2, 2)
-        .map_err(|e| os_err("XInput2 不可用", e))?
+        .map_err(|e| {
+            os_err(
+                flow_core::i18n::tr("XInput2 不可用", "XInput2 isn't available"),
+                e,
+            )
+        })?
         .reply()
-        .map_err(|e| os_err("XInput2 不可用（需要 X.Org 1.12 以上）", e))?;
+        .map_err(|e| {
+            os_err(
+                flow_core::i18n::tr(
+                    "XInput2 不可用（需要 X.Org 1.12 以上）",
+                    "XInput2 isn't available (requires X.Org 1.12 or later)",
+                ),
+                e,
+            )
+        })?;
     conn.xfixes_query_version(5, 0)
-        .map_err(|e| os_err("XFixes 不可用", e))?
+        .map_err(|e| {
+            os_err(
+                flow_core::i18n::tr("XFixes 不可用", "XFixes isn't available"),
+                e,
+            )
+        })?
         .reply()
-        .map_err(|e| os_err("XFixes 不可用", e))?;
+        .map_err(|e| {
+            os_err(
+                flow_core::i18n::tr("XFixes 不可用", "XFixes isn't available"),
+                e,
+            )
+        })?;
 
     let masters = conn
         .xinput_xi_query_device(ALL_MASTER_DEVICES)
-        .map_err(|e| os_err("查询输入设备失败", e))?
+        .map_err(|e| {
+            os_err(
+                flow_core::i18n::tr("查询输入设备失败", "Couldn't query the input devices"),
+                e,
+            )
+        })?
         .reply()
-        .map_err(|e| os_err("查询输入设备失败", e))?;
+        .map_err(|e| {
+            os_err(
+                flow_core::i18n::tr("查询输入设备失败", "Couldn't query the input devices"),
+                e,
+            )
+        })?;
     let master = masters
         .infos
         .iter()
         .find(|d| d.type_ == DeviceType::MASTER_POINTER)
-        .ok_or_else(|| PlatformError::Os("X 服务没有主指针设备".into()))?;
+        .ok_or_else(|| {
+            PlatformError::Os(
+                flow_core::i18n::tr(
+                    "X 服务没有主指针设备",
+                    "The X server has no master pointer device",
+                )
+                .into(),
+            )
+        })?;
     let (pointer, keyboard) = (master.deviceid, master.attachment);
 
-    let wake = conn.generate_id().map_err(|e| os_err("创建窗口失败", e))?;
+    let wake = conn.generate_id().map_err(|e| {
+        os_err(
+            flow_core::i18n::tr("创建窗口失败", "Couldn't create the window"),
+            e,
+        )
+    })?;
     conn.create_window(
         0,
         wake,
@@ -290,12 +341,27 @@ fn open(accept_xtest: bool) -> Result<Shared, PlatformError> {
         0,
         &CreateWindowAux::new(),
     )
-    .map_err(|e| os_err("创建窗口失败", e))?;
+    .map_err(|e| {
+        os_err(
+            flow_core::i18n::tr("创建窗口失败", "Couldn't create the window"),
+            e,
+        )
+    })?;
     let wake_atom = conn
         .intern_atom(false, b"FLOWACROSS_WAKE")
-        .map_err(|e| os_err("注册消息类型失败", e))?
+        .map_err(|e| {
+            os_err(
+                flow_core::i18n::tr("注册消息类型失败", "Couldn't register the message type"),
+                e,
+            )
+        })?
         .reply()
-        .map_err(|e| os_err("注册消息类型失败", e))?
+        .map_err(|e| {
+            os_err(
+                flow_core::i18n::tr("注册消息类型失败", "Couldn't register the message type"),
+                e,
+            )
+        })?
         .atom;
 
     let raw = XIEventMask::RAW_MOTION
@@ -317,10 +383,34 @@ fn open(accept_xtest: bool) -> Result<Shared, PlatformError> {
             },
         ],
     )
-    .map_err(|e| os_err("监听键鼠失败", e))?
+    .map_err(|e| {
+        os_err(
+            flow_core::i18n::tr(
+                "监听键鼠失败",
+                "Couldn't listen for keyboard and mouse input",
+            ),
+            e,
+        )
+    })?
     .check()
-    .map_err(|e| os_err("监听键鼠失败", e))?;
-    conn.flush().map_err(|e| os_err("监听键鼠失败", e))?;
+    .map_err(|e| {
+        os_err(
+            flow_core::i18n::tr(
+                "监听键鼠失败",
+                "Couldn't listen for keyboard and mouse input",
+            ),
+            e,
+        )
+    })?;
+    conn.flush().map_err(|e| {
+        os_err(
+            flow_core::i18n::tr(
+                "监听键鼠失败",
+                "Couldn't listen for keyboard and mouse input",
+            ),
+            e,
+        )
+    })?;
 
     Ok(Shared {
         conn,
@@ -622,9 +712,9 @@ impl X11Injector {
         let (conn, screen) = linux::connect()?;
         let root = conn.setup().roots[screen].root;
         conn.xtest_get_version(2, 2)
-            .map_err(|e| os_err("XTest 不可用", e))?
+            .map_err(|e| os_err(flow_core::i18n::tr("XTest 不可用", "XTest isn't available"), e))?
             .reply()
-            .map_err(|e| os_err("XTest 不可用（X 服务没有开启 XTEST 扩展）", e))?;
+            .map_err(|e| os_err(flow_core::i18n::tr("XTest 不可用（X 服务没有开启 XTEST 扩展）", "XTest isn't available (the X server doesn't have the XTEST extension enabled)"), e))?;
         Ok(Self {
             conn,
             root,
@@ -635,12 +725,22 @@ impl X11Injector {
     fn fake(&self, kind: u8, detail: u8, x: i16, y: i16) -> Result<(), PlatformError> {
         self.conn
             .xtest_fake_input(kind, detail, x11rb::CURRENT_TIME, self.root, x, y, 0)
-            .map_err(|e| os_err("注入输入失败", e))?;
+            .map_err(|e| {
+                os_err(
+                    flow_core::i18n::tr("注入输入失败", "Couldn't inject input"),
+                    e,
+                )
+            })?;
         Ok(())
     }
 
     fn flush(&self) -> Result<(), PlatformError> {
-        self.conn.flush().map_err(|e| os_err("注入输入失败", e))?;
+        self.conn.flush().map_err(|e| {
+            os_err(
+                flow_core::i18n::tr("注入输入失败", "Couldn't inject input"),
+                e,
+            )
+        })?;
         // 这条连接不等任何回复：顺手把服务端发来的错误包读掉，免得积在缓冲区里。
         while let Ok(Some(_)) = self.conn.poll_for_event() {}
         Ok(())

@@ -42,6 +42,7 @@ mod linux_wl_glow;
 mod linux_wl_power;
 #[cfg(target_os = "linux")]
 mod linux_wlr_input;
+mod locale;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
@@ -65,6 +66,8 @@ mod windows_foreground;
 mod windows_glow;
 #[cfg(windows)]
 mod windows_input;
+
+pub use locale::system_language;
 
 /// 流界自己注入的事件带这个标记，捕获时据此放行，避免把远端发来的输入又当成本机输入。
 pub const INJECTED_MARK: usize = 0x464C_4F57; // "FLOW"
@@ -90,7 +93,10 @@ pub fn input_injector() -> Result<Box<dyn InputInjector>, PlatformError> {
     #[cfg(target_os = "linux")]
     return linux::input_injector();
     #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
-    return Err(PlatformError::Unsupported("键鼠注入"));
+    return Err(PlatformError::Unsupported(flow_core::i18n::tr(
+        "键鼠注入",
+        "keyboard and mouse injection",
+    )));
 }
 
 /// 本机的大写锁定现在是否打开；查不到时返回 `None`。控制器在开始控制远端时用它告诉对方。
@@ -115,7 +121,10 @@ pub fn clipboard() -> Result<Box<dyn ClipboardAccess>, PlatformError> {
     #[cfg(target_os = "linux")]
     return linux::clipboard();
     #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
-    return Err(PlatformError::Unsupported("剪贴板"));
+    return Err(PlatformError::Unsupported(flow_core::i18n::tr(
+        "剪贴板",
+        "clipboard",
+    )));
 }
 
 /// 控制远端期间隐藏并固定本机光标（捕获仍持续上报相对位移）；结束时恢复显示。
@@ -165,7 +174,10 @@ pub fn set_local_shortcuts(shortcuts: Vec<LocalShortcut>) -> Result<(), Platform
     #[cfg(not(target_os = "linux"))]
     {
         let _ = shortcuts;
-        Err(PlatformError::Unsupported("快捷键映射"))
+        Err(PlatformError::Unsupported(flow_core::i18n::tr(
+            "快捷键映射",
+            "key mapping",
+        )))
     }
 }
 
@@ -330,7 +342,9 @@ pub mod menu_bar {
     }
 
     /// 菜单栏图标默认的提示文字（鼠标停在图标上时显示）。
-    pub const DEFAULT_TOOLTIP: &str = "流界 FlowAcross";
+    pub fn default_tooltip() -> &'static str {
+        flow_core::i18n::tr("流界 FlowAcross", "FlowAcross")
+    }
 
     /// 各档的颜色（和 macOS 深色外观下的系统绿、橙、红一致，在深浅两种菜单栏上都看得清）。
     pub fn level_rgb(level: LatencyLevel) -> [u8; 3] {
@@ -371,7 +385,7 @@ pub mod menu_bar {
     /// 按网络状况换 `status_item`（一个 `NSStatusItem` 的地址）的图标：`status` 有值时把
     /// `template_png` 涂成该档的颜色（[`level_rgb`]）显示，鼠标停在图标上时提示 `tooltip`；
     /// `None` 换回 `template_png` 本身作为模板图片，由系统按菜单栏深浅画成黑或白，提示恢复成
-    /// [`DEFAULT_TOOLTIP`]。
+    /// [`default_tooltip`]。
     ///
     /// # Safety
     ///
@@ -474,7 +488,10 @@ pub mod low_latency {
         #[cfg(target_os = "macos")]
         return crate::macos_awdl::install();
         #[cfg(not(target_os = "macos"))]
-        return Err(PlatformError::Unsupported("低延迟模式"));
+        return Err(PlatformError::Unsupported(flow_core::i18n::tr(
+            "低延迟模式",
+            "Low-latency mode",
+        )));
     }
 
     /// 移除后台服务并恢复 AWDL（会弹出管理员授权窗口）。
@@ -482,7 +499,10 @@ pub mod low_latency {
         #[cfg(target_os = "macos")]
         return crate::macos_awdl::uninstall();
         #[cfg(not(target_os = "macos"))]
-        return Err(PlatformError::Unsupported("低延迟模式"));
+        return Err(PlatformError::Unsupported(flow_core::i18n::tr(
+            "低延迟模式",
+            "Low-latency mode",
+        )));
     }
 
     /// 通知后台服务现在是否需要关闭 AWDL。通知不到时返回错误（这次不会生效）。
@@ -514,7 +534,10 @@ pub mod power {
         #[cfg(target_os = "linux")]
         return crate::linux_power::wake_display();
         #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
-        return Err(PlatformError::Unsupported("点亮屏幕"));
+        return Err(PlatformError::Unsupported(flow_core::i18n::tr(
+            "点亮屏幕",
+            "waking the screen",
+        )));
     }
 
     /// 别的电脑的键鼠正在操作本机时调用（调用方负责限制频率）：让系统把它当作用户操作，
@@ -542,11 +565,14 @@ pub mod power {
         #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
         {
             let _ = on;
-            Err(PlatformError::Unsupported("保持屏幕常亮"))
+            Err(PlatformError::Unsupported(flow_core::i18n::tr(
+                "保持屏幕常亮",
+                "keeping the screen awake",
+            )))
         }
     }
 
-    /// 这台电脑上做不到"保持屏幕常亮"的原因（给用户看的话）；做得到时返回 `None`。
+    /// 这台电脑上做不到flow_core::i18n::tr("保持屏幕常亮", "keeping the screen awake")的原因（给用户看的话）；做得到时返回 `None`。
     /// macOS、Windows 一定做得到。Linux 要问会话总线上有没有屏幕保护服务，会阻塞几毫秒，
     /// 不要在界面线程上频繁调用。
     pub fn keep_awake_problem() -> Option<String> {
@@ -555,7 +581,13 @@ pub mod power {
         #[cfg(target_os = "linux")]
         return crate::linux_power::keep_awake_problem();
         #[cfg(not(any(target_os = "macos", windows, target_os = "linux")))]
-        return Some("这个系统不支持保持屏幕常亮。".into());
+        return Some(
+            flow_core::i18n::tr(
+                "这个系统不支持保持屏幕常亮。",
+                "Keeping the screen awake isn't supported on this system.",
+            )
+            .into(),
+        );
     }
 
     /// 这台电脑现在是不是停在锁屏界面；查不到时返回 `None`。引擎定时查询，变化时告诉其他电脑，
@@ -611,13 +643,19 @@ struct Unsupported;
 
 impl DisplayProvider for Unsupported {
     fn displays(&self) -> Result<Vec<DisplayInfo>, PlatformError> {
-        Err(PlatformError::Unsupported("显示器枚举"))
+        Err(PlatformError::Unsupported(flow_core::i18n::tr(
+            "显示器枚举",
+            "listing displays",
+        )))
     }
 }
 
 impl InputCapture for Unsupported {
     fn start(&mut self, _: CaptureHandler) -> Result<(), PlatformError> {
-        Err(PlatformError::Unsupported("键鼠捕获"))
+        Err(PlatformError::Unsupported(flow_core::i18n::tr(
+            "键鼠捕获",
+            "keyboard and mouse capture",
+        )))
     }
     fn stop(&mut self) {}
 }
@@ -792,14 +830,14 @@ pub trait Permissions: Send + Sync {
 
 #[derive(Debug, Error)]
 pub enum PlatformError {
-    #[error("缺少系统权限：{0:?}")]
+    #[error("{}", flow_core::tr!("缺少系统权限：{:?}", "Missing system permission: {:?}", .0))]
     PermissionDenied(Permission),
-    #[error("当前系统暂不支持：{0}")]
+    #[error("{}", flow_core::tr!("当前系统暂不支持：{}", "Not supported on this system: {}", .0))]
     Unsupported(&'static str),
-    #[error("系统调用失败：{0}")]
+    #[error("{}", flow_core::tr!("系统调用失败：{}", "System call failed: {}", .0))]
     Os(String),
     /// 没有拿到用户的授权：在系统的授权弹窗里选了拒绝、到时间没选，或者系统后来把权限收回了。
     /// 和别的失败不同，这种等"下次需要时"重新申请就行，不用隔一阵自动重试。
-    #[error("没有拿到授权：{0}")]
+    #[error("{}", flow_core::tr!("没有拿到授权：{}", "Authorization wasn't granted: {}", .0))]
     Denied(String),
 }

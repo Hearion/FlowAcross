@@ -3,17 +3,18 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactElement, type ReactNode, type RefObject } from "react";
 import { RadioGroup, Select as RadixSelect, Switch, Tooltip } from "radix-ui";
 import logoUrl from "./assets/logo.png";
+import { isEn, t } from "./i18n";
 import type { DeviceView, Display, Os } from "./types";
 
 export const isMac = typeof navigator !== "undefined" && /Mac/i.test(navigator.userAgent);
 
 /** 设备的连接状态文字，侧栏和布局图共用（"键鼠在此 / 控制中"由各处自己显示）。 */
 export function statusText(d: DeviceView): string {
-  if (d.status === "local") return "本机";
-  if (d.paused) return "已暂停";
-  if (d.status === "connected") return d.remote_paused ? "对方已暂停" : d.locked ? "已锁屏" : "在线";
-  if (d.status === "connecting") return "连接中";
-  return d.manual ? "已断开" : "离线";
+  if (d.status === "local") return t("本机", "This computer");
+  if (d.paused) return t("已暂停", "Paused");
+  if (d.status === "connected") return d.remote_paused ? t("对方已暂停", "Paused remotely") : d.locked ? t("已锁屏", "Locked") : t("在线", "Connected");
+  if (d.status === "connecting") return t("连接中", "Connecting");
+  return d.manual ? t("已断开", "Disconnected") : t("离线", "Offline");
 }
 
 /** 延迟的写法：不到 1 毫秒写成「<1 ms」。 */
@@ -33,11 +34,11 @@ export function resolution(d: Display, os: Os, detailed = false): string {
     const looks = size(d.rect.width, d.rect.height);
     if (!detailed || !d.native) return looks;
     const [w, h] = d.native;
-    return w === Math.round(d.rect.width) ? looks : `${looks}，原生 ${size(w, h)}`;
+    return w === Math.round(d.rect.width) ? looks : t(`${looks}，原生 ${size(w, h)}`, `${looks}, native ${size(w, h)}`);
   }
   const [w, h] = d.native ?? [d.rect.width * d.scale, d.rect.height * d.scale];
   const pct = Math.round(d.scale * 100);
-  return detailed ? `${size(w, h)}，缩放 ${pct}%` : `${size(w, h)}（${pct}%）`;
+  return detailed ? t(`${size(w, h)}，缩放 ${pct}%`, `${size(w, h)}, scaled ${pct}%`) : t(`${size(w, h)}（${pct}%）`, `${size(w, h)} (${pct}%)`);
 }
 
 // ==================== 动效 ====================
@@ -442,7 +443,7 @@ export function Select<T extends string>({
     >
       <RadixSelect.Trigger ref={trigger} id={id} className="fa-select-trigger" style={style} aria-label={label} aria-labelledby={labelledBy}>
         {prefix && <span className="fa-select-prefix">{prefix}</span>}
-        <RadixSelect.Value placeholder="未选择">{options.find((o) => o.value === value)?.label}</RadixSelect.Value>
+        <RadixSelect.Value placeholder={t("未选择", "Not selected")}>{options.find((o) => o.value === value)?.label}</RadixSelect.Value>
         <RadixSelect.Icon className="fa-select-chevron">
           <ChevronDownIcon />
         </RadixSelect.Icon>
@@ -458,7 +459,7 @@ export function Select<T extends string>({
                   <RadixSelect.ItemText>
                     {o.hold ? (
                       <span className="fa-select-option-key">
-                        按住 <kbd>{o.hold}</kbd>
+                        {isEn() ? "Hold" : "按住"} <kbd>{o.hold}</kbd>
                       </span>
                     ) : (
                       o.label

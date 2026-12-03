@@ -132,7 +132,7 @@ pub(crate) fn limits() -> Limits {
 
 pub(crate) fn connect() -> Result<Connection, PlatformError> {
     Connection::connect_to_env()
-        .map_err(|e| os_err("连不上 Wayland 合成器（请在图形桌面里运行流界）", e))
+        .map_err(|e| os_err(flow_core::i18n::tr("连不上 Wayland 合成器（请在图形桌面里运行流界）", "Couldn't connect to the Wayland compositor (run FlowAcross inside a graphical desktop session)"), e))
 }
 
 /// 不关心任何事件的状态，只用来做一次性的查询。
@@ -153,8 +153,15 @@ impl Dispatch<wl_registry::WlRegistry, GlobalListContents> for Probe {
 /// 合成器提供的全部协议接口名。
 fn global_interfaces() -> Result<Vec<String>, PlatformError> {
     let conn = connect()?;
-    let (globals, _queue) =
-        registry_queue_init::<Probe>(&conn).map_err(|e| os_err("读取 Wayland 协议列表失败", e))?;
+    let (globals, _queue) = registry_queue_init::<Probe>(&conn).map_err(|e| {
+        os_err(
+            flow_core::i18n::tr(
+                "读取 Wayland 协议列表失败",
+                "Couldn't read the list of Wayland protocols",
+            ),
+            e,
+        )
+    })?;
     Ok(globals
         .contents()
         .clone_list()
@@ -397,7 +404,12 @@ fn mark_primary(list: &mut [Monitor]) {
 }
 
 pub(crate) fn monitors() -> Result<Vec<Monitor>, PlatformError> {
-    let fail = |e: &dyn std::fmt::Display| os_err("枚举显示器失败", e);
+    let fail = |e: &dyn std::fmt::Display| {
+        os_err(
+            flow_core::i18n::tr("枚举显示器失败", "Couldn't list the displays"),
+            e,
+        )
+    };
     let conn = connect()?;
     let (globals, mut queue): (GlobalList, EventQueue<Outputs>) =
         registry_queue_init(&conn).map_err(|e| fail(&e))?;
@@ -431,7 +443,13 @@ pub(crate) fn monitors() -> Result<Vec<Monitor>, PlatformError> {
         }
     }
     if list.is_empty() {
-        return Err(PlatformError::Os("合成器没有报告任何显示器".into()));
+        return Err(PlatformError::Os(
+            flow_core::i18n::tr(
+                "合成器没有报告任何显示器",
+                "The compositor didn't report any displays",
+            )
+            .into(),
+        ));
     }
     mark_primary(&mut list);
     Ok(list)

@@ -118,11 +118,16 @@ impl FileOffer {
     /// 给用户看的简短描述：「报告.pdf」或「报告.pdf 等 3 项」。
     pub fn label(&self) -> String {
         if self.image {
-            return "图片".to_owned();
+            return crate::i18n::tr("图片", "Image").to_owned();
         }
-        let first = self.names.first().map(String::as_str).unwrap_or("文件");
+        let first = self
+            .names
+            .first()
+            .map(String::as_str)
+            .unwrap_or(crate::i18n::tr("文件", "File"));
         match self.items {
             0 | 1 => first.to_owned(),
+            n if crate::i18n::is_en() => format!("{first} and {} more", n - 1),
             n => format!("{first} 等 {n} 项"),
         }
     }
@@ -237,13 +242,22 @@ fn clean_reason(reason: &str) -> String {
 pub enum ReceiveError {
     #[error("{0}")]
     Remote(String),
-    #[error("对方发来的文件路径不合法：{0}")]
+    #[error("{}", crate::tr!("对方发来的文件路径不合法：{}", "The other device sent an invalid file path: {}", .0))]
     BadPath(String),
-    #[error("文件数据和声明的大小不一致，可能是文件在传输过程中被修改了")]
+    #[error(
+        "{}",
+        crate::i18n::tr(
+            "文件数据和声明的大小不一致，可能是文件在传输过程中被修改了",
+            "The file data doesn't match its declared size. The file may have been modified during the transfer."
+        )
+    )]
     SizeMismatch,
-    #[error("文件数量超过上限（{MAX_ENTRIES} 个）")]
+    #[error("{}", crate::tr!("文件数量超过上限（{} 个）", "Too many files (the limit is {})", MAX_ENTRIES))]
     TooMany,
-    #[error("传输数据格式错误")]
+    #[error(
+        "{}",
+        crate::i18n::tr("传输数据格式错误", "The transfer data is malformed")
+    )]
     Unexpected,
 }
 

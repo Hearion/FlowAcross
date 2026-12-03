@@ -17,6 +17,7 @@ use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 
 use flow_core::autolock::{LatencyLevel, latency_level};
+use flow_core::i18n::{LangPref, tr};
 use flow_core::layout::DeviceId;
 
 use crate::engine::{
@@ -25,25 +26,69 @@ use crate::engine::{
 
 const LOG_KEEP_DAYS: usize = 14;
 
+/// 按设置和系统语言切换 Rust 这边文案（托盘菜单、系统通知、报错）的语言。界面跟着状态里的 `lang` 走。
+pub(crate) fn apply_language(pref: LangPref) {
+    let system = flow_platform::system_language();
+    let lang = flow_core::i18n::resolve(pref, &system);
+    if lang != flow_core::i18n::lang() {
+        tracing::info!(?pref, %system, ?lang, "界面语言");
+    }
+    flow_core::i18n::set_lang(lang);
+}
+
+/// 主窗口的标题（调试用的第二个实例带上 profile 名）。
+fn window_title(profile: Option<&str>) -> String {
+    let name = tr("流界 FlowAcross", "FlowAcross");
+    match profile {
+        Some(p) => format!("{name} ({p})"),
+        None => name.to_owned(),
+    }
+}
+
 /// Linux 托盘菜单里「暂停共享」「锁定在本机」两项的文字：点下去会发生什么。
 #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
 fn tray_labels(paused: bool, locked: bool) -> (&'static str, &'static str) {
     (
         if paused {
-            "恢复共享"
+            tr("恢复共享", "Resume sharing")
         } else {
-            "暂停共享"
+            tr("暂停共享", "Pause sharing")
         },
         if locked {
-            "取消锁定"
+            tr("取消锁定", "Unlock")
         } else {
-            "锁定在本机"
+            tr("锁定在本机", "Lock to this computer")
         },
     )
 }
 
-/// 托盘菜单里带勾选的几项：（暂停共享、锁定在本机、在菜单栏显示网络状态）。
-type TrayFlags = (bool, bool, bool);
+/// 托盘菜单里带勾选的几项：（暂停共享、锁定在本机、在菜单栏显示网络状态），以及界面语言
+/// （变了要把菜单的文字整个换掉）。
+type TrayFlags = (bool, bool, bool, &'static str);
+
+/// 托盘菜单里固定的几项文字。
+struct TrayTexts {
+    open: &'static str,
+    pause: &'static str,
+    lock: &'static str,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+    latency: &'static str,
+    logs: &'static str,
+    quit: &'static str,
+    switch: &'static str,
+}
+
+fn tray_texts() -> TrayTexts {
+    TrayTexts {
+        open: tr("打开流界", "Open FlowAcross"),
+        pause: tr("暂停共享", "Pause sharing"),
+        lock: tr("锁定在本机", "Lock to this computer"),
+        latency: tr("在菜单栏显示网络状态", "Show network status in menu bar"),
+        logs: tr("打开日志文件夹", "Open log folder"),
+        quit: tr("退出流界", "Quit FlowAcross"),
+        switch: tr("把键鼠切到", "Switch keyboard & mouse to"),
+    }
+}
 
 /// 托盘菜单「把键鼠切到」里各设备的菜单项编号前缀，后面跟设备 ID。
 const SWITCH_PREFIX: &str = "switch:";
@@ -64,17 +109,17 @@ fn switch_entries(devices: &[DeviceView]) -> Vec<SwitchEntry> {
         .iter()
         .map(|d| {
             let note = if d.has_input {
-                "键鼠在这里"
+                tr("键鼠在这里", "in use here")
             } else if d.status == DeviceStatus::Local {
-                "本机"
+                tr("本机", "this computer")
             } else if d.paused {
-                "已暂停"
+                tr("已暂停", "paused")
             } else if d.status != DeviceStatus::Connected {
-                "没有连着"
+                tr("没有连着", "not connected")
             } else if d.remote_paused {
-                "对方已暂停"
+                tr("对方已暂停", "paused on that computer")
             } else if d.locked {
-                "已锁屏"
+                tr("已锁屏", "locked")
             } else {
                 ""
             };
@@ -82,6 +127,8 @@ fn switch_entries(devices: &[DeviceView]) -> Vec<SwitchEntry> {
                 id: format!("{SWITCH_PREFIX}{}", d.id.0),
                 label: if note.is_empty() {
                     d.name.clone()
+                } else if flow_core::i18n::is_en() {
+                    format!("{} ({note})", d.name)
                 } else {
                     format!("{}（{note}）", d.name)
                 },
@@ -131,14 +178,15 @@ fn menu_bar_title(
         format!("{ms} ms")
     };
     let quality = match level {
-        LatencyLevel::Good => "流畅",
-        LatencyLevel::Fair => "一般",
-        LatencyLevel::Poor => "偏高",
+        LatencyLevel::Good => tr("流畅", "good"),
+        LatencyLevel::Fair => tr("一般", "fair"),
+        LatencyLevel::Poor => tr("偏高", "high"),
     };
     Some((
-        format!(
+        flow_core::tr!(
             "{}\n到「{}」的延迟 {ms_text}，{quality}",
-            flow_platform::menu_bar::DEFAULT_TOOLTIP,
+            "{}\nLatency to \"{}\": {ms_text}, {quality}",
+            flow_platform::menu_bar::default_tooltip(),
             d.name
         ),
         level,
@@ -245,7 +293,13 @@ fn main() {
                 tracing::info!(%target, "收到切换命令");
                 let result = app
                     .try_state::<Engine>()
-                    .ok_or_else(|| "流界还在启动，稍后再试。".to_string())
+                    .ok_or_else(|| {
+                        tr(
+                            "流界还在启动，稍后再试。",
+                            "FlowAcross is still starting. Try again in a moment.",
+                        )
+                        .to_string()
+                    })
                     .and_then(|engine| engine.switch_command(target));
                 if let Err(reason) = result {
                     tracing::warn!(%target, %reason, "切换命令没有执行");
@@ -278,29 +332,35 @@ fn main() {
             let log_dir: PathBuf = data_dir.join("logs");
             init_logging(&log_dir);
             tracing::info!(version = env!("CARGO_PKG_VERSION"), data_dir = %data_dir.display(), "流界启动");
+            // 先定下语言：托盘菜单、收文件的文件夹名都要用。配置读不了时引擎会再提示，这里按默认。
+            apply_language(
+                config::Config::load(&data_dir)
+                    .map(|c| c.settings.language)
+                    .unwrap_or_default(),
+            );
             // 后台运行时不被系统降速，否则跨屏会卡顿。
             flow_platform::keep_responsive();
 
-            let open = MenuItem::with_id(app, "open", "打开流界", true, None::<&str>)?;
+            let texts = tray_texts();
+            let open = MenuItem::with_id(app, "open", texts.open, true, None::<&str>)?;
             let pause =
-                CheckMenuItem::with_id(app, "pause", "暂停共享", true, false, None::<&str>)?;
-            let lock =
-                CheckMenuItem::with_id(app, "lock", "锁定在本机", true, false, None::<&str>)?;
+                CheckMenuItem::with_id(app, "pause", texts.pause, true, false, None::<&str>)?;
+            let lock = CheckMenuItem::with_id(app, "lock", texts.lock, true, false, None::<&str>)?;
             // 只有 macOS 的菜单栏能在图标旁边显示文字。
             #[cfg(target_os = "macos")]
             let latency = CheckMenuItem::with_id(
                 app,
                 "menu_latency",
-                "在菜单栏显示网络状态",
+                texts.latency,
                 true,
                 false,
                 None::<&str>,
             )?;
-            let logs = MenuItem::with_id(app, "logs", "打开日志文件夹", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "退出流界", true, None::<&str>)?;
+            let logs = MenuItem::with_id(app, "logs", texts.logs, true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", texts.quit, true, None::<&str>)?;
             let sep = PredefinedMenuItem::separator(app)?;
             // 「把键鼠切到」：键鼠在别的电脑上、鼠标又不方便推过去时用。内容随设备状态变化。
-            let switch = Submenu::with_id(app, "switch", "把键鼠切到", true)?;
+            let switch = Submenu::with_id(app, "switch", texts.switch, true)?;
             let menu = Menu::with_items(
                 app,
                 &[&open, &sep, &switch, &pause, &lock, &sep, &logs, &quit],
@@ -317,6 +377,8 @@ fn main() {
 
             let handle = app.handle().clone();
             let (pause_item, lock_item) = (pause.clone(), lock.clone());
+            let (open_item, logs_item, quit_item) = (open.clone(), logs.clone(), quit.clone());
+            let title_profile = profile.clone();
             let switch_menu = switch.clone();
             // 上一次填进子菜单的内容：状态每秒可能推好几次（传文件的进度），没变就不重建菜单。
             let switch_shown: Mutex<Option<Vec<SwitchEntry>>> = Mutex::new(None);
@@ -329,8 +391,9 @@ fn main() {
                         view.settings.sharing_paused,
                         view.locked,
                         view.settings.menu_bar_latency,
+                        view.lang,
                     );
-                    let update_flags = {
+                    let (update_flags, lang_changed) = {
                         let mut shown = tray_shown.lock().unwrap_or_else(|e| e.into_inner());
                         // 并发推送时先算出来的可能后到：比已经显示的旧就整份不要。
                         if view.seq < shown.0 {
@@ -338,8 +401,9 @@ fn main() {
                         }
                         shown.0 = view.seq;
                         let changed = shown.1 != Some(flags);
+                        let lang_changed = shown.1.is_some_and(|f| f.3 != flags.3);
                         shown.1 = Some(flags);
-                        changed
+                        (changed, lang_changed)
                     };
                     #[cfg(target_os = "macos")]
                     {
@@ -358,7 +422,7 @@ fn main() {
                     }
                     let entries = switch_entries(&view.devices);
                     let mut shown = switch_shown.lock().unwrap_or_else(|e| e.into_inner());
-                    if shown.as_ref() != Some(&entries) {
+                    if lang_changed || shown.as_ref() != Some(&entries) {
                         *shown = Some(entries.clone());
                         // 菜单在主线程上重建：这里只是排队（不等它执行），所以可以拿着锁排，
                         // 保证排队的顺序就是状态变化的顺序，几次重建也不会交叉在一起。
@@ -381,6 +445,25 @@ fn main() {
                         });
                     }
                     drop(shown);
+                    if lang_changed {
+                        // 用户在设置里换了语言：菜单、窗口标题、托盘提示跟着换。
+                        let texts = tray_texts();
+                        let _ = open_item.set_text(texts.open);
+                        let _ = pause_item.set_text(texts.pause);
+                        let _ = lock_item.set_text(texts.lock);
+                        #[cfg(target_os = "macos")]
+                        let _ = latency_item.set_text(texts.latency);
+                        let _ = logs_item.set_text(texts.logs);
+                        let _ = quit_item.set_text(texts.quit);
+                        let _ = switch_menu.set_text(texts.switch);
+                        if let Some(w) = handle.get_webview_window("main") {
+                            let _ = w.set_title(&window_title(title_profile.as_deref()));
+                        }
+                        #[cfg(not(target_os = "macos"))]
+                        if let Some(tray) = handle.tray_by_id("main") {
+                            let _ = tray.set_tooltip(Some(flow_platform::menu_bar::default_tooltip()));
+                        }
+                    }
                     if update_flags {
                         let _ = pause_item.set_checked(flags.0);
                         let _ = lock_item.set_checked(flags.1);
@@ -410,7 +493,7 @@ fn main() {
                         if let Err(e) = handle
                             .notification()
                             .builder()
-                            .title("流界")
+                            .title(tr("流界", "FlowAcross"))
                             .body(msg)
                             .show()
                         {
@@ -431,10 +514,19 @@ fn main() {
             let main_thread: MainThread = Arc::new(move |f| {
                 let _ = main_handle.run_on_main_thread(f);
             });
-            // 从其他电脑复制来的文件放在「下载/流界」（调试用的第二个实例放在「流界-<profile>」）。
-            let receive_dir = app.path().download_dir().ok().map(|d| match &profile {
-                Some(p) => d.join(format!("流界-{p}")),
-                None => d.join("流界"),
+            // 从其他电脑复制来的文件放在「下载/流界」，英文界面放在「Downloads/FlowAcross」
+            // （调试用的第二个实例后面加「-<profile>」）。已经有「流界」文件夹的话一直用它，
+            // 换了语言也不换地方。
+            let receive_dir = app.path().download_dir().ok().map(|d| {
+                let name = if d.join("流界").is_dir() {
+                    "流界"
+                } else {
+                    tr("流界", "FlowAcross")
+                };
+                match &profile {
+                    Some(p) => d.join(format!("{name}-{p}")),
+                    None => d.join(name),
+                }
             });
             // 在主线程上启动引擎：首次枚举显示器时可以读到系统的显示器名称。
             let engine = tauri::async_runtime::block_on(Engine::start(
@@ -450,12 +542,12 @@ fn main() {
             ))?;
             app.manage(engine);
 
-            if let (Some(p), Some(w)) = (&profile, app.get_webview_window("main")) {
-                let _ = w.set_title(&format!("流界 FlowAcross（{p}）"));
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.set_title(&window_title(profile.as_deref()));
             }
 
             let mut tray = TrayIconBuilder::with_id("main")
-                .tooltip(flow_platform::menu_bar::DEFAULT_TOOLTIP)
+                .tooltip(flow_platform::menu_bar::default_tooltip())
                 .menu(&menu)
                 .on_menu_event(move |app, event| {
                     let engine = app.state::<Engine>();

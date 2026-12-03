@@ -71,7 +71,10 @@ pub fn limits() -> crate::Limits {
 /// 只有 Hyprland 能直接把全局快捷键交给流界（见 `linux_hypr_shortcuts.rs`）。
 pub fn set_local_shortcuts(shortcuts: Vec<LocalShortcut>) -> Result<(), PlatformError> {
     if !linux_wl::hyprland_shortcuts() {
-        return Err(PlatformError::Unsupported("快捷键映射"));
+        return Err(PlatformError::Unsupported(flow_core::i18n::tr(
+            "快捷键映射",
+            "key mapping",
+        )));
     }
     linux_hypr_shortcuts::set(shortcuts)
 }
@@ -109,12 +112,12 @@ pub fn edge_glow(display_local_id: &str, edge: flow_core::geometry::Edge, along:
 }
 
 pub(crate) fn os_err(what: &str, e: impl std::fmt::Display) -> PlatformError {
-    PlatformError::Os(format!("{what}：{e}"))
+    PlatformError::Os(flow_core::tr!("{what}：{e}", "{what}: {e}"))
 }
 
 /// 连接 `DISPLAY` 指向的 X 服务，返回连接和默认屏幕的序号。
 pub(crate) fn connect() -> Result<(RustConnection, usize), PlatformError> {
-    x11rb::connect(None).map_err(|e| os_err("连不上 X11 显示服务（请在图形桌面里运行流界）", e))
+    x11rb::connect(None).map_err(|e| os_err(flow_core::i18n::tr("连不上 X11 显示服务（请在图形桌面里运行流界）", "Couldn't connect to the X11 display server (run FlowAcross inside a graphical desktop session)"), e))
 }
 
 /// 一块显示器的像素矩形与逻辑坐标矩形。键鼠捕获、注入和浮光用它在两种坐标之间换算。
@@ -232,11 +235,11 @@ pub(crate) fn monitors_on(
     conn: &RustConnection,
     screen: usize,
 ) -> Result<Vec<Monitor>, PlatformError> {
-    let root_screen = conn
-        .setup()
-        .roots
-        .get(screen)
-        .ok_or_else(|| PlatformError::Os("X11 没有可用的屏幕".into()))?;
+    let root_screen = conn.setup().roots.get(screen).ok_or_else(|| {
+        PlatformError::Os(
+            flow_core::i18n::tr("X11 没有可用的屏幕", "X11 has no usable screen").into(),
+        )
+    })?;
     let root = root_screen.root;
     let scale = read_scale(conn, root);
 
@@ -306,7 +309,7 @@ impl DisplayProvider for LinuxDisplays {
         Ok(list
             .into_iter()
             .map(|m| DisplayInfo {
-                name: format!("显示器 {}", m.index + 1),
+                name: flow_core::tr!("显示器 {}", "Display {}", m.index + 1),
                 native: Some(((m.phys.2 - m.phys.0) as u32, (m.phys.3 - m.phys.1) as u32)),
                 local_id: m.id,
                 rect: m.logical,

@@ -5,7 +5,9 @@
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
+use crate::i18n::tr;
 use crate::protocol::Os;
+use crate::tr;
 
 /// 本机的一个网络地址和它的子网前缀长度。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -140,37 +142,61 @@ pub fn order_addrs(addrs: &[SocketAddr], nets: &[LocalNet]) -> Vec<SocketAddr> {
 
 fn firewall_step(os: Os, whose: &str, port: u16) -> String {
     match os {
-        Os::Windows => format!(
-            "在{whose}上打开「Windows 安全中心 › 防火墙和网络保护 › 允许应用通过防火墙」，把 FlowAcross 的「专用」和「公用」都勾上。装了第三方安全软件的话，也在里面放行流界。"
+        Os::Windows => tr!(
+            "在{whose}上打开「Windows 安全中心 › 防火墙和网络保护 › 允许应用通过防火墙」，把 FlowAcross 的「专用」和「公用」都勾上。装了第三方安全软件的话，也在里面放行流界。",
+            "On {whose}, open \"Windows Security › Firewall & network protection › Allow an app through firewall\" and check both \"Private\" and \"Public\" for FlowAcross. If third-party security software is installed, allow FlowAcross there too."
         ),
-        Os::MacOs => format!(
-            "在{whose}上打开「系统设置 › 网络 › 防火墙 › 选项」，关掉「阻止所有传入连接」，并把 FlowAcross 设为「允许传入连接」。"
+        Os::MacOs => tr!(
+            "在{whose}上打开「系统设置 › 网络 › 防火墙 › 选项」，关掉「阻止所有传入连接」，并把 FlowAcross 设为「允许传入连接」。",
+            "On {whose}, open \"System Settings › Network › Firewall › Options\", turn off \"Block all incoming connections\", and set FlowAcross to \"Allow incoming connections\"."
         ),
-        Os::Linux => format!(
-            "在{whose}上放行流界的端口（UDP {port}）：用 ufw 的话是 sudo ufw allow {port}/udp，用 firewalld 的话是 sudo firewall-cmd --add-port={port}/udp --permanent 再 sudo firewall-cmd --reload。"
+        Os::Linux => tr!(
+            "在{whose}上放行流界的端口（UDP {port}）：用 ufw 的话是 sudo ufw allow {port}/udp，用 firewalld 的话是 sudo firewall-cmd --add-port={port}/udp --permanent 再 sudo firewall-cmd --reload。",
+            "On {whose}, open FlowAcross's port (UDP {port}): with ufw, run sudo ufw allow {port}/udp; with firewalld, run sudo firewall-cmd --add-port={port}/udp --permanent and then sudo firewall-cmd --reload."
         ),
-        Os::Other => format!("在{whose}的防火墙里放行流界（UDP 端口 {port}）。"),
+        Os::Other => tr!(
+            "在{whose}的防火墙里放行流界（UDP 端口 {port}）。",
+            "Allow FlowAcross (UDP port {port}) through the firewall on {whose}."
+        ),
     }
 }
 
-const VPN_STEP: &str = "两台电脑上如果开着 VPN 或代理软件，先退出它，或关掉它的「虚拟网卡 / TUN 模式」、打开「允许局域网连接」。这类软件会把发往局域网的流量也接管走。";
-const ISOLATION_STEP: &str = "连的是访客 Wi‑Fi、公司或公共网络时，路由器常常不让设备之间互相访问（AP 隔离）。换到家里的主 Wi‑Fi，或者两台都接网线试试。";
+fn vpn_step() -> String {
+    tr(
+        "两台电脑上如果开着 VPN 或代理软件，先退出它，或关掉它的「虚拟网卡 / TUN 模式」、打开「允许局域网连接」。这类软件会把发往局域网的流量也接管走。",
+        "If a VPN or proxy app is running on either computer, quit it, or turn off its \"virtual adapter / TUN mode\" and turn on \"Allow LAN connections\". These apps can take over traffic meant for the local network too.",
+    )
+    .to_owned()
+}
+
+fn isolation_step() -> String {
+    tr(
+        "连的是访客 Wi‑Fi、公司或公共网络时，路由器常常不让设备之间互相访问（AP 隔离）。换到家里的主 Wi‑Fi，或者两台都接网线试试。",
+        "On guest Wi‑Fi, company, or public networks, the router often keeps devices from reaching each other (AP isolation). Switch to your main home Wi‑Fi, or try connecting both computers by cable.",
+    )
+    .to_owned()
+}
 
 /// 根据事实给出最可能的原因和排查步骤。
 pub fn diagnose(facts: &ConnectFacts) -> Diagnosis {
     let name = facts.name;
-    let peer = format!("「{name}」");
+    let peer = tr!("「{name}」", "\"{name}\"");
     match facts.fault {
         Fault::Identity => {
             return Diagnosis {
                 cause: Cause::Identity,
-                summary: format!("这个地址上的不是{peer}，已停止连接。"),
+                summary: tr!(
+                    "这个地址上的不是{peer}，已停止连接。",
+                    "The device at this address isn't {peer}, so the connection was stopped."
+                ),
                 steps: vec![
-                    format!(
-                        "{peer}的网络地址可能被别的设备占用了。重新打开两台电脑上的流界，等几秒再连接。"
+                    tr!(
+                        "{peer}的网络地址可能被别的设备占用了。重新打开两台电脑上的流界，等几秒再连接。",
+                        "Another device may have taken {peer}'s network address. Reopen FlowAcross on both computers, wait a few seconds, then connect again."
                     ),
-                    format!(
-                        "如果{peer}重装过系统或清空过流界的数据，它的身份已经变了：在这里移除它，再重新配对。"
+                    tr!(
+                        "如果{peer}重装过系统或清空过流界的数据，它的身份已经变了：在这里移除它，再重新配对。",
+                        "If {peer} had its system reinstalled or its FlowAcross data cleared, its identity has changed: remove it here, then pair again."
                     ),
                 ],
             };
@@ -178,10 +204,21 @@ pub fn diagnose(facts: &ConnectFacts) -> Diagnosis {
         Fault::Handshake => {
             return Diagnosis {
                 cause: Cause::Handshake,
-                summary: format!("已经连上{peer}，但没能完成握手。"),
+                summary: tr!(
+                    "已经连上{peer}，但没能完成握手。",
+                    "Reached {peer}, but the handshake didn't complete."
+                ),
                 steps: vec![
-                    "把两台电脑的流界都更新到最新版本（设置 › 软件更新）。".to_owned(),
-                    "重新打开两台电脑上的流界后再试。".to_owned(),
+                    tr(
+                        "把两台电脑的流界都更新到最新版本（设置 › 软件更新）。",
+                        "Update FlowAcross to the latest version on both computers (Settings › Software update).",
+                    )
+                    .to_owned(),
+                    tr(
+                        "重新打开两台电脑上的流界后再试。",
+                        "Reopen FlowAcross on both computers and try again.",
+                    )
+                    .to_owned(),
                 ],
             };
         }
@@ -190,55 +227,91 @@ pub fn diagnose(facts: &ConnectFacts) -> Diagnosis {
     if facts.local_nets.is_empty() {
         return Diagnosis {
             cause: Cause::NoNetwork,
-            summary: "这台电脑现在没有连上网络。".to_owned(),
+            summary: tr(
+                "这台电脑现在没有连上网络。",
+                "This computer isn't connected to a network right now.",
+            )
+            .to_owned(),
             steps: vec![
-                "连上 Wi‑Fi 或插好网线，流界会自动重新连接。".to_owned(),
-                format!("两台电脑要在同一个局域网里，{peer}那边也看一下网络。"),
+                tr(
+                    "连上 Wi‑Fi 或插好网线，流界会自动重新连接。",
+                    "Connect to Wi‑Fi or plug in a network cable, and FlowAcross will reconnect automatically.",
+                )
+                .to_owned(),
+                tr!(
+                    "两台电脑要在同一个局域网里，{peer}那边也看一下网络。",
+                    "Both computers need to be on the same local network, so check the network on {peer} too."
+                ),
             ],
         };
     }
     if let Some((local, remote)) = other_network(facts) {
         return Diagnosis {
             cause: Cause::OtherNetwork,
-            summary: format!(
-                "两台电脑不在同一个网络里：这台电脑的地址是 {local}，{peer}是 {remote}。"
+            summary: tr!(
+                "两台电脑不在同一个网络里：这台电脑的地址是 {local}，{peer}是 {remote}。",
+                "The two computers aren't on the same network: this computer's address is {local}, and {peer} is at {remote}."
             ),
             steps: vec![
-                "把两台电脑连到同一个路由器的同一个 Wi‑Fi（或同一个交换机）。一台连 2.4G、一台连 5G 没关系，但不能一台连主网络、一台连访客网络。".to_owned(),
-                format!(
-                    "{peer}换过网络的话，它的地址已经变了：确认它的流界开着，等几秒让本机重新发现它。"
+                tr(
+                    "把两台电脑连到同一个路由器的同一个 Wi‑Fi（或同一个交换机）。一台连 2.4G、一台连 5G 没关系，但不能一台连主网络、一台连访客网络。",
+                    "Connect both computers to the same Wi‑Fi on the same router (or the same switch). One on 2.4 GHz and one on 5 GHz is fine, but one on the main network and one on the guest network is not.",
+                )
+                .to_owned(),
+                tr!(
+                    "{peer}换过网络的话，它的地址已经变了：确认它的流界开着，等几秒让本机重新发现它。",
+                    "If {peer} has changed networks, its address has changed: make sure FlowAcross is open on it, then wait a few seconds for this computer to find it again."
                 ),
-                VPN_STEP.to_owned(),
+                vpn_step(),
             ],
         };
     }
     if facts.discovered && facts.fault == Fault::Unreachable {
         let mut steps = vec![firewall_step(facts.peer_os, &peer, facts.port)];
-        steps.push(firewall_step(facts.local_os, "这台电脑", facts.port));
-        steps.push(VPN_STEP.to_owned());
-        steps.push(ISOLATION_STEP.to_owned());
+        steps.push(firewall_step(
+            facts.local_os,
+            tr("这台电脑", "this computer"),
+            facts.port,
+        ));
+        steps.push(vpn_step());
+        steps.push(isolation_step());
         return Diagnosis {
             cause: Cause::Blocked,
-            summary: format!(
-                "能在网络里看到{peer}，但连接被拦住了，多半是防火墙或 VPN / 代理软件。"
+            summary: tr!(
+                "能在网络里看到{peer}，但连接被拦住了，多半是防火墙或 VPN / 代理软件。",
+                "{peer} is visible on the network, but the connection is being blocked, most likely by a firewall or a VPN / proxy app."
             ),
             steps,
         };
     }
     let mut steps = vec![
-        format!("确认{peer}开着机、没有睡眠，而且流界正在运行（托盘 / 菜单栏里有流界的图标）。"),
-        "确认两台电脑连的是同一个 Wi‑Fi 或同一个局域网。".to_owned(),
-        ISOLATION_STEP.to_owned(),
+        tr!(
+            "确认{peer}开着机、没有睡眠，而且流界正在运行（托盘 / 菜单栏里有流界的图标）。",
+            "Make sure {peer} is on and awake, and that FlowAcross is running on it (its icon is in the tray / menu bar)."
+        ),
+        tr(
+            "确认两台电脑连的是同一个 Wi‑Fi 或同一个局域网。",
+            "Make sure both computers are on the same Wi‑Fi or the same local network.",
+        )
+        .to_owned(),
+        isolation_step(),
     ];
     if facts.local_os == Os::MacOs || facts.peer_os == Os::MacOs {
         steps.push(
-            "Mac 上打开「系统设置 › 隐私与安全性 › 本地网络」，确认 FlowAcross 的开关开着，否则它找不到也连不上局域网里的其他电脑。".to_owned(),
+            tr(
+                "Mac 上打开「系统设置 › 隐私与安全性 › 本地网络」，确认 FlowAcross 的开关开着，否则它找不到也连不上局域网里的其他电脑。",
+                "On the Mac, open \"System Settings › Privacy & Security › Local Network\" and make sure FlowAcross is turned on. Otherwise it can't find or connect to other computers on the local network.",
+            )
+            .to_owned(),
         );
     }
-    steps.push(VPN_STEP.to_owned());
+    steps.push(vpn_step());
     Diagnosis {
         cause: Cause::NotFound,
-        summary: format!("在网络里找不到{peer}。"),
+        summary: tr!(
+            "在网络里找不到{peer}。",
+            "Couldn't find {peer} on the network."
+        ),
         steps,
     }
 }
@@ -248,13 +321,23 @@ pub fn version_mismatch(name: &str, peer_version: &str, local_version: &str) -> 
     let versions = if peer_version.is_empty() {
         String::new()
     } else {
-        format!("（对方 {peer_version}，本机 {local_version}）")
+        tr!(
+            "（对方 {peer_version}，本机 {local_version}）",
+            " (theirs: {peer_version}, this computer: {local_version})"
+        )
     };
     Diagnosis {
         cause: Cause::Handshake,
-        summary: format!("「{name}」的流界版本和这台电脑的不兼容{versions}。"),
+        summary: tr!(
+            "「{name}」的流界版本和这台电脑的不兼容{versions}。",
+            "The FlowAcross version on \"{name}\" isn't compatible with the one on this computer{versions}."
+        ),
         steps: vec![
-            "把两台电脑的流界都更新到最新版本（设置 › 软件更新），更新后会自动连上。".to_owned(),
+            tr(
+                "把两台电脑的流界都更新到最新版本（设置 › 软件更新），更新后会自动连上。",
+                "Update FlowAcross to the latest version on both computers (Settings › Software update). They'll connect automatically afterward.",
+            )
+            .to_owned(),
         ],
     }
 }
@@ -273,11 +356,19 @@ pub enum Gone {
 /// 设备离线原因的说明（显示在设备详情里）。
 pub fn offline_note(gone: Gone, name: &str) -> String {
     match gone {
-        Gone::Quit => format!("「{name}」的流界已经退出。重新打开它的流界后会自动连上。"),
-        Gone::Silent => format!(
-            "「{name}」突然没有回应，可能睡眠了、断网了或关机了。它醒来或网络恢复后会自动连回来。"
+        Gone::Quit => tr!(
+            "「{name}」的流界已经退出。重新打开它的流界后会自动连上。",
+            "FlowAcross on \"{name}\" has quit. It will reconnect automatically once FlowAcross is opened there again."
         ),
-        Gone::LocalResume => "这台电脑刚从睡眠中醒来，正在重新连接。".to_owned(),
+        Gone::Silent => tr!(
+            "「{name}」突然没有回应，可能睡眠了、断网了或关机了。它醒来或网络恢复后会自动连回来。",
+            "\"{name}\" suddenly stopped responding. It may be asleep, offline, or shut down. It will reconnect automatically when it wakes or the network is back."
+        ),
+        Gone::LocalResume => tr(
+            "这台电脑刚从睡眠中醒来，正在重新连接。",
+            "This computer just woke from sleep and is reconnecting.",
+        )
+        .to_owned(),
     }
 }
 

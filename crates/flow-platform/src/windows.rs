@@ -98,7 +98,9 @@ pub(crate) fn monitors() -> Result<Vec<Monitor>, PlatformError> {
         )
     };
     if ok == 0 {
-        return Err(PlatformError::Os("EnumDisplayMonitors 失败".into()));
+        return Err(PlatformError::Os(
+            flow_core::i18n::tr("EnumDisplayMonitors 失败", "EnumDisplayMonitors failed").into(),
+        ));
     }
 
     let mut out = Vec::new();
@@ -147,7 +149,7 @@ impl DisplayProvider for WinDisplays {
         Ok(list
             .into_iter()
             .map(|m| DisplayInfo {
-                name: format!("显示器 {}", m.index + 1),
+                name: flow_core::tr!("显示器 {}", "Display {}", m.index + 1),
                 native: Some(((m.phys.2 - m.phys.0) as u32, (m.phys.3 - m.phys.1) as u32)),
                 local_id: m.id,
                 rect: m.logical,
@@ -253,7 +255,12 @@ pub fn set_keep_awake(on: bool) -> Result<(), crate::PlatformError> {
             // SAFETY: 同上；只留 ES_CONTINUOUS 表示恢复默认。
             unsafe { SetThreadExecutionState(ES_CONTINUOUS) };
         })
-        .map_err(|e| crate::PlatformError::Os(format!("无法启动线程：{e}")))?;
+        .map_err(|e| {
+            crate::PlatformError::Os(flow_core::tr!(
+                "无法启动线程：{e}",
+                "Couldn't start the thread: {e}"
+            ))
+        })?;
     *held = Some(tx);
     Ok(())
 }

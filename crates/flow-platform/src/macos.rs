@@ -51,7 +51,7 @@ pub(crate) unsafe fn set_status_icon(
         None => (
             template_png.to_vec(),
             true,
-            crate::menu_bar::DEFAULT_TOOLTIP,
+            crate::menu_bar::default_tooltip(),
         ),
     };
     objc2::rc::autoreleasepool(|_| {
@@ -132,7 +132,10 @@ pub(crate) unsafe fn set_status_icon(
 /// （后台降速、合并定时器会让注入的键鼠卡顿）。Info.plist 里也声明了 LSAppNapIsDisabled。
 pub fn keep_responsive() {
     use objc2_foundation::{NSActivityOptions, NSProcessInfo};
-    let reason = NSString::from_str("流界在电脑之间实时传递键盘和鼠标");
+    let reason = NSString::from_str(flow_core::i18n::tr(
+        "流界在电脑之间实时传递键盘和鼠标",
+        "FlowAcross is passing keyboard and mouse input between computers in real time",
+    ));
     let token = NSProcessInfo::processInfo().beginActivityWithOptions_reason(
         NSActivityOptions::UserInitiatedAllowingIdleSystemSleep
             | NSActivityOptions::LatencyCritical,
@@ -230,8 +233,12 @@ impl DisplayProvider for MacDisplays {
     fn displays(&self) -> Result<Vec<DisplayInfo>, PlatformError> {
         refresh_display_names();
         let names = NAMES.lock().expect("names").clone().unwrap_or_default();
-        let ids = CGDisplay::active_displays()
-            .map_err(|e| PlatformError::Os(format!("CGGetActiveDisplayList 失败（{e}）")))?;
+        let ids = CGDisplay::active_displays().map_err(|e| {
+            PlatformError::Os(flow_core::tr!(
+                "CGGetActiveDisplayList 失败（{e}）",
+                "CGGetActiveDisplayList failed ({e})"
+            ))
+        })?;
         let mut external = 0;
         let mut out = Vec::new();
         for &id in &ids {
@@ -250,10 +257,12 @@ impl DisplayProvider for MacDisplays {
                 .unwrap_or(1.0);
             let name = match names.get(&id) {
                 Some(n) if !n.is_empty() => n.clone(),
-                _ if d.is_builtin() => "内建显示器".to_owned(),
+                _ if d.is_builtin() => {
+                    flow_core::i18n::tr("内建显示器", "Built-in display").to_owned()
+                }
                 _ => {
                     external += 1;
-                    format!("外接显示器 {external}")
+                    flow_core::tr!("外接显示器 {external}", "External display {external}")
                 }
             };
             out.push(DisplayInfo {
@@ -336,7 +345,12 @@ impl Permissions for MacPermissions {
                 "x-apple.systempreferences:com.apple.preference.security?{anchor}"
             ))
             .status()
-            .map_err(|e| PlatformError::Os(format!("无法打开系统设置：{e}")))?;
+            .map_err(|e| {
+                PlatformError::Os(flow_core::tr!(
+                    "无法打开系统设置：{e}",
+                    "Couldn't open System Settings: {e}"
+                ))
+            })?;
         Ok(())
     }
 }

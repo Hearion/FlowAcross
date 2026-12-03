@@ -1,27 +1,34 @@
 // 浏览器预览用的内存模拟后端：不在 Tauri 窗口里时使用，方便调样式。行为尽量贴近真实引擎。
 
 import type { Api } from "./api";
+import { t } from "./i18n";
 import pkg from "../package.json";
-import type { StateView, UpdateProgress } from "./types";
+import type { LanguagePref, StateView, UpdateProgress } from "./types";
+
+/** 和程序端一样换算界面语言：跟随系统时看浏览器语言。 */
+function resolveLang(pref: LanguagePref): "zh" | "en" {
+  if (pref !== "auto") return pref;
+  return navigator.language.toLowerCase().startsWith("zh") ? "zh" : "en";
+}
 
 export function createMock(): Api {
   // 预览开关：?onboarding 显示首次引导，?solo 只有本机（看空状态）。
   const params = new URLSearchParams(typeof location === "undefined" ? "" : location.search);
   let state: StateView = {
     seq: 0,
-    local: { id: "local", name: "本机（浏览器预览）", os: "MacOs" },
+    local: { id: "local", name: t("本机（浏览器预览）", "This computer (browser preview)"), os: "MacOs" },
     onboarded: true,
     port: 24830,
     layout: {
       displays: [
-        { id: { device: "local", local: "1" }, name: "内建显示器", rect: { x: 0, y: 0, width: 1512, height: 982 }, scale: 2, native: [3024, 1964] },
-        { id: { device: "pc", local: "0" }, name: "显示器 1", rect: { x: -2560, y: -458, width: 2560, height: 1440 }, scale: 1.5, native: [3840, 2160] },
-        { id: { device: "pc", local: "1" }, name: "显示器 2", rect: { x: -4480, y: -98, width: 1920, height: 1080 }, scale: 1, native: [1920, 1080] },
+        { id: { device: "local", local: "1" }, name: t("内建显示器", "Built-in Display"), rect: { x: 0, y: 0, width: 1512, height: 982 }, scale: 2, native: [3024, 1964] },
+        { id: { device: "pc", local: "0" }, name: t("显示器 1", "Display 1"), rect: { x: -2560, y: -458, width: 2560, height: 1440 }, scale: 1.5, native: [3840, 2160] },
+        { id: { device: "pc", local: "1" }, name: t("显示器 2", "Display 2"), rect: { x: -4480, y: -98, width: 1920, height: 1080 }, scale: 1, native: [1920, 1080] },
       ],
     },
     devices: [
-      { id: "local", name: "本机（浏览器预览）", os: "MacOs", status: "local", manual: false, active: true, has_input: true, paused: false, remote_paused: false, can_wake: false, locked: false, can_switch: false, can_send_keys: false, latency_ms: null, latency_level: null, problem: null },
-      { id: "pc", name: "书房台式机", os: "Windows", status: "connected", manual: false, active: false, has_input: false, paused: false, remote_paused: false, can_wake: true, locked: false, can_switch: true, can_send_keys: true, latency_ms: 3, latency_level: "good", problem: null },
+      { id: "local", name: t("本机（浏览器预览）", "This computer (browser preview)"), os: "MacOs", status: "local", manual: false, active: true, has_input: true, paused: false, remote_paused: false, can_wake: false, locked: false, can_switch: false, can_send_keys: false, latency_ms: null, latency_level: null, problem: null },
+      { id: "pc", name: t("书房台式机", "Study desktop"), os: "Windows", status: "connected", manual: false, active: false, has_input: false, paused: false, remote_paused: false, can_wake: true, locked: false, can_switch: true, can_send_keys: true, latency_ms: 3, latency_level: "good", problem: null },
     ],
     nearby: [{ id: "mini", name: "Mac mini", os: "MacOs", connecting: false, problem: null }],
     pairings: [],
@@ -37,6 +44,7 @@ export function createMock(): Api {
       auto_lock_apps: [],
       menu_bar_latency: false,
       transfer_limit_kb: 0,
+      language: "auto",
     },
     locked: false,
     auto_lock: null,
@@ -57,6 +65,7 @@ export function createMock(): Api {
     config_warning: null,
     auth_prompt: null,
     auth_denied: [],
+    lang: resolveLang("auto"),
   };
   // ?auth：系统授权弹窗在等（倒计时）；?auth=denied：授权被拒绝。
   if (params.get("auth") === "denied") state.auth_denied = ["capture", "inject"];
@@ -65,14 +74,14 @@ export function createMock(): Api {
   // ?config-error：看配置文件损坏的提示。
   if (params.has("config-error"))
     state.config_warning =
-      "配置文件损坏，无法读取（expected value at line 1 column 1）。已把原文件备份为 ~/Library/Application Support/app.flowacross.desktop/config.json.bad-1794235000，配对的设备和布局需要重新设置。";
+      t("配置文件损坏，无法读取（expected value at line 1 column 1）。已把原文件备份为 ~/Library/Application Support/app.flowacross.desktop/config.json.bad-1794235000，配对的设备和布局需要重新设置。", "The config file is damaged and can't be read (expected value at line 1 column 1). The original was backed up as ~/Library/Application Support/app.flowacross.desktop/config.json.bad-1794235000. Paired devices and the layout need to be set up again.");
   // ?files：看跨设备复制文件的各种状态。
   if (params.has("files")) {
-    state.file_offer = { peer: "pc", peer_name: "书房台式机", label: "项目素材 等 3 项", files: 214, bytes: 3_480_000_000 };
+    state.file_offer = { peer: "pc", peer_name: t("书房台式机", "Study desktop"), label: t("项目素材 等 3 项", "Project assets and 2 more"), files: 214, bytes: 3_480_000_000 };
     state.transfers = [
-      { id: 3, peer: "pc", peer_name: "书房台式机", incoming: true, label: "季度报告.pdf 等 2 项", done: 31_400_000, total: 86_000_000, status: "running", error: null, pasteable: false },
-      { id: 2, peer: "pc", peer_name: "书房台式机", incoming: false, label: "截图 2026-11-08.png", done: 2_100_000, total: 2_100_000, status: "done", error: null, pasteable: false },
-      { id: 1, peer: "pc", peer_name: "书房台式机", incoming: true, label: "照片", done: 120_000_000, total: 512_000_000, status: "failed", error: "磁盘空间不足，请清理后重试。", pasteable: false },
+      { id: 3, peer: "pc", peer_name: t("书房台式机", "Study desktop"), incoming: true, label: t("季度报告.pdf 等 2 项", "Quarterly report.pdf and 1 more item"), done: 31_400_000, total: 86_000_000, status: "running", error: null, pasteable: false },
+      { id: 2, peer: "pc", peer_name: t("书房台式机", "Study desktop"), incoming: false, label: t("截图 2026-11-08.png", "Screenshot 2026-11-08.png"), done: 2_100_000, total: 2_100_000, status: "done", error: null, pasteable: false },
+      { id: 1, peer: "pc", peer_name: t("书房台式机", "Study desktop"), incoming: true, label: t("照片", "Photos"), done: 120_000_000, total: 512_000_000, status: "failed", error: t("磁盘空间不足，请清理后重试。", "Not enough disk space. Free up some space and try again."), pasteable: false },
     ];
   }
   // ?problem：看连不上时设备详情和「添加设备」里的原因与排查步骤；?locked：对方停在锁屏界面。
@@ -89,11 +98,11 @@ export function createMock(): Api {
             latency_ms: null,
             latency_level: null,
             problem: {
-              summary: "能在网络里看到「书房台式机」，但连接被拦住了，多半是防火墙或 VPN / 代理软件。",
+              summary: t("能在网络里看到「书房台式机」，但连接被拦住了，多半是防火墙或 VPN / 代理软件。", "\"Study desktop\" is visible on the network, but the connection is being blocked, most likely by a firewall or VPN / proxy software."),
               steps: [
-                "在「书房台式机」上打开「Windows 安全中心 › 防火墙和网络保护 › 允许应用通过防火墙」，把 FlowAcross 的「专用」和「公用」都勾上。装了第三方安全软件的话，也在里面放行流界。",
-                "在这台电脑上打开「系统设置 › 网络 › 防火墙 › 选项」，关掉「阻止所有传入连接」，并把 FlowAcross 设为「允许传入连接」。",
-                "两台电脑上如果开着 VPN 或代理软件，先退出它，或关掉它的「虚拟网卡 / TUN 模式」、打开「允许局域网连接」。这类软件会把发往局域网的流量也接管走。",
+                t("在「书房台式机」上打开「Windows 安全中心 › 防火墙和网络保护 › 允许应用通过防火墙」，把 FlowAcross 的「专用」和「公用」都勾上。装了第三方安全软件的话，也在里面放行流界。", "On \"Study desktop\", open Windows Security › Firewall & network protection › Allow an app through firewall and check both Private and Public for FlowAcross. If third-party security software is installed, allow FlowAcross there too."),
+                t("在这台电脑上打开「系统设置 › 网络 › 防火墙 › 选项」，关掉「阻止所有传入连接」，并把 FlowAcross 设为「允许传入连接」。", "On this computer, open System Settings › Network › Firewall › Options, turn off \"Block all incoming connections\", and set FlowAcross to \"Allow incoming connections\"."),
+                t("两台电脑上如果开着 VPN 或代理软件，先退出它，或关掉它的「虚拟网卡 / TUN 模式」、打开「允许局域网连接」。这类软件会把发往局域网的流量也接管走。", "If a VPN or proxy app is running on either computer, quit it, or turn off its virtual adapter / TUN mode and turn on \"Allow LAN connections\". These apps also take over traffic meant for the local network."),
               ],
             },
           }
@@ -101,7 +110,7 @@ export function createMock(): Api {
     );
     state.nearby = state.nearby.map((n) => ({
       ...n,
-      problem: { summary: "在网络里找不到「Mac mini」。", steps: ["确认「Mac mini」开着机、没有睡眠，而且流界正在运行（托盘 / 菜单栏里有流界的图标）。", "确认两台电脑连的是同一个 Wi‑Fi 或同一个局域网。"] },
+      problem: { summary: t("在网络里找不到「Mac mini」。", "Couldn't find \"Mac mini\" on the network."), steps: [t("确认「Mac mini」开着机、没有睡眠，而且流界正在运行（托盘 / 菜单栏里有流界的图标）。", "Make sure \"Mac mini\" is on and awake, and that FlowAcross is running (its icon is in the tray / menu bar)."), t("确认两台电脑连的是同一个 Wi‑Fi 或同一个局域网。", "Make sure both computers are on the same Wi‑Fi or the same local network.")] },
     }));
   }
   // ?slow：延迟高的连接；?autolock：名单里的应用在前台，键鼠被自动锁定在本机。
@@ -129,22 +138,23 @@ export function createMock(): Api {
   // ?update=deb / pacman / manual：看 Linux 上几种安装方式的更新提示。
   const kindParam = params.get("update");
   const kind = kindParam === "deb" || kindParam === "pacman" || kindParam === "manual" || kindParam === "app_image" ? kindParam : "bundled";
-  const mockUpdate = { version: "9.9.9", current: pkg.version, notes: "（浏览器预览）示例更新说明：\n- 修复断网后偶尔卡键\n- 布局图支持缩放", date: "2026-11-09", kind, manual: kind === "manual" } as const;
+  const mockUpdate = { version: "9.9.9", current: pkg.version, notes: t("（浏览器预览）示例更新说明：\n- 修复断网后偶尔卡键\n- 布局图支持缩放", "(Browser preview) Sample release notes:\n- Fixed keys occasionally sticking after the network drops\n- The layout map can be zoomed"), date: "2026-11-09", kind, manual: kind === "manual" } as const;
 
   return {
     getState: async () => structuredClone(state),
     setDeviceName: async (name) => {
-      const n = name.trim() || "本机（浏览器预览）";
+      const n = name.trim() || t("本机（浏览器预览）", "This computer (browser preview)");
       set({ local: { ...state.local, name: n }, devices: state.devices.map((d) => (d.id === "local" ? { ...d, name: n } : d)) });
     },
     finishOnboarding: async () => set({ onboarded: true }),
     updateSettings: async (settings) => set({
       settings,
+      lang: resolveLang(settings.language),
       ...(settings.sharing_paused ? {
         controlled_by: null,
         devices: state.devices.map((d) => ({ ...d, active: d.id === state.local.id, has_input: d.id === state.local.id })),
         file_offer: null,
-        transfers: state.transfers.map((t) => t.status === "running" ? { ...t, status: "canceled" as const } : t),
+        transfers: state.transfers.map((x) => x.status === "running" ? { ...x, status: "canceled" as const } : x),
       } : {}),
     }),
     setLocked: async (locked) => set({
@@ -157,7 +167,7 @@ export function createMock(): Api {
     switchToDevice: async (device) =>
       set({ devices: state.devices.map((d) => ({ ...d, active: d.id === device, has_input: d.id === device, can_switch: d.id !== device && (d.status === "connected" || d.status === "local") })) }),
     setHotkeysSuspended: async () => {},
-    openDownloadPage: async () => notice("（浏览器预览）这里会用浏览器打开下载页"),
+    openDownloadPage: async () => notice(t("（浏览器预览）这里会用浏览器打开下载页", "(Browser preview) This would open the download page in your browser")),
     retryAuthorization: async () => set({ auth_denied: [], auth_prompt: { kind: "capture", seconds_left: 60 } }),
     moveDevice: async (device, dx, dy) =>
       set({
@@ -195,7 +205,7 @@ export function createMock(): Api {
             ],
           },
         });
-        notice(`已与「${p.name}」配对，之后两台电脑会自动连接。`);
+        notice(t(`已与「${p.name}」配对，之后两台电脑会自动连接。`, `Paired with "${p.name}". The two computers will connect automatically from now on.`));
       }, 900);
     },
     connectDevice: async (device) =>
@@ -216,9 +226,9 @@ export function createMock(): Api {
     requestPermission: async (kind) => {
       set({ permissions: state.permissions.map((p) => (p.kind === kind ? { ...p, state: "granted" } : p)) });
     },
-    openPermissionSettings: async () => notice("（浏览器预览）这里会打开系统设置"),
-    openLogs: async () => notice("（浏览器预览）这里会打开日志文件夹"),
-    openDataDir: async () => notice("（浏览器预览）这里会打开数据目录"),
+    openPermissionSettings: async () => notice(t("（浏览器预览）这里会打开系统设置", "(Browser preview) This would open System Settings")),
+    openLogs: async () => notice(t("（浏览器预览）这里会打开日志文件夹", "(Browser preview) This would open the log folder")),
+    openDataDir: async () => notice(t("（浏览器预览）这里会打开数据目录", "(Browser preview) This would open the data folder")),
     checkUpdate: () => new Promise((resolve) => setTimeout(() => resolve(mockUpdate), 600)),
     installUpdate: () =>
       new Promise((_, reject) => {
@@ -229,11 +239,11 @@ export function createMock(): Api {
           progressListeners.forEach((cb) => cb({ downloaded, total }));
           if (downloaded >= total) {
             clearInterval(timer);
-            reject({ message: "（浏览器预览）这里会安装更新并重新打开流界", restart: false });
+            reject({ message: t("（浏览器预览）这里会安装更新并重新打开流界", "(Browser preview) This would install the update and reopen FlowAcross"), restart: false });
           }
         }, 250);
       }),
-    restartApp: async () => notice("（浏览器预览）这里会重新打开流界"),
+    restartApp: async () => notice(t("（浏览器预览）这里会重新打开流界", "(Browser preview) This would reopen FlowAcross")),
     setLowLatency: async (enabled) => {
       await new Promise((r) => setTimeout(r, 500));
       const connected = state.devices.some((d) => d.status === "connected");
@@ -256,27 +266,27 @@ export function createMock(): Api {
         ],
       });
       const timer = setInterval(() => {
-        const t = state.transfers.find((x) => x.id === id);
-        if (!t || t.status !== "running") return clearInterval(timer);
-        const done = Math.min(t.total, t.done + t.total / 12);
-        const finished = done >= t.total;
+        const cur = state.transfers.find((x) => x.id === id);
+        if (!cur || cur.status !== "running") return clearInterval(timer);
+        const done = Math.min(cur.total, cur.done + cur.total / 12);
+        const finished = done >= cur.total;
         set({ transfers: state.transfers.map((x) => (x.id === id ? { ...x, done, status: finished ? "done" : "running", pasteable: finished } : x)) });
         if (finished) {
           clearInterval(timer);
-          notice(`已收到「${t.peer_name}」的「${t.label}」，可以直接粘贴。`);
+          notice(t(`已收到「${cur.peer_name}」的「${cur.label}」，可以直接粘贴。`, `Received "${cur.label}" from "${cur.peer_name}". You can paste it now.`));
         }
       }, 250);
     },
     cancelTransfer: async (id) =>
-      set({ transfers: state.transfers.map((t) => (t.id === id && t.status === "running" ? { ...t, status: "canceled" } : t)) }),
-    dismissTransfer: async (id) => set({ transfers: state.transfers.filter((t) => t.id !== id || t.status === "running") }),
-    openReceivedFiles: async () => notice("（浏览器预览）这里会打开下载文件夹里的「流界」"),
+      set({ transfers: state.transfers.map((x) => (x.id === id && x.status === "running" ? { ...x, status: "canceled" } : x)) }),
+    dismissTransfer: async (id) => set({ transfers: state.transfers.filter((x) => x.id !== id || x.status === "running") }),
+    openReceivedFiles: async () => notice(t("（浏览器预览）这里会打开下载文件夹里的「流界」", "(Browser preview) This would open the \"流界\" folder in Downloads")),
     dismissConfigWarning: async () => set({ config_warning: null }),
     getAutostart: async () => autostart,
     setAutostart: async (enabled) => {
       await new Promise((r) => setTimeout(r, 300));
       if (params.has("autostart-error")) {
-        throw "（浏览器预览）开启开机启动失败（拒绝访问）。可能是安全软件拦截了修改启动项，请在安全软件里放行流界，或打开「任务管理器 › 启动应用」手动设置 FlowAcross。";
+        throw t("（浏览器预览）开启开机启动失败（拒绝访问）。可能是安全软件拦截了修改启动项，请在安全软件里放行流界，或打开「任务管理器 › 启动应用」手动设置 FlowAcross。", "(Browser preview) Couldn't turn on start at login (access denied). Security software may have blocked the change to startup items. Allow FlowAcross in your security software, or open Task Manager › Startup apps and set FlowAcross manually.");
       }
       autostart = enabled;
       return autostart;

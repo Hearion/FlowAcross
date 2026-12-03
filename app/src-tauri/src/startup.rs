@@ -9,6 +9,9 @@
 
 use std::path::PathBuf;
 
+use flow_core::i18n::tr;
+use flow_core::tr;
+
 use tauri::{AppHandle, Manager};
 use tauri_plugin_autostart::ManagerExt;
 
@@ -70,7 +73,10 @@ pub fn start_hidden(app: &AppHandle) -> bool {
 fn read_state(app: &AppHandle) -> Result<bool, String> {
     app.autolaunch().is_enabled().map_err(|e| {
         tracing::warn!(error = %e, "读取开机启动状态失败");
-        format!("无法读取开机启动状态（{e}）。请重新打开流界后再试。")
+        tr!(
+            "无法读取开机启动状态（{e}）。请重新打开流界后再试。",
+            "Couldn't read the start at login status ({e}). Reopen FlowAcross and try again."
+        )
     })
 }
 
@@ -91,15 +97,28 @@ pub fn set_autostart(app: AppHandle, enabled: bool) -> Result<bool, String> {
     };
     if let Err(e) = result {
         tracing::warn!(error = %e, enabled, "修改开机启动失败");
-        let action = if enabled { "开启" } else { "关闭" };
-        return Err(format!("{action}开机启动失败（{e}）。{}", fix_hint()));
+        let action = if enabled {
+            tr("开启", "turn on")
+        } else {
+            tr("关闭", "turn off")
+        };
+        return Err(tr!(
+            "{action}开机启动失败（{e}）。{}",
+            "Couldn't {action} start at login ({e}). {}",
+            fix_hint()
+        ));
     }
     let actual = read_state(&app)?;
     tracing::info!(enabled = actual, "开机启动已更新");
     if actual != enabled {
-        return Err(format!(
+        return Err(tr!(
             "系统没有接受这次修改，开机启动仍为{}。{}",
-            if actual { "开启" } else { "关闭" },
+            "The system didn't accept the change, and start at login is still {}. {}",
+            if actual {
+                tr("开启", "on")
+            } else {
+                tr("关闭", "off")
+            },
             fix_hint()
         ));
     }
@@ -108,17 +127,26 @@ pub fn set_autostart(app: AppHandle, enabled: bool) -> Result<bool, String> {
 
 #[cfg(target_os = "windows")]
 fn fix_hint() -> &'static str {
-    "可能是安全软件拦截了修改启动项，请在安全软件里放行流界，或打开「任务管理器 › 启动应用」手动设置 FlowAcross。"
+    tr(
+        "可能是安全软件拦截了修改启动项，请在安全软件里放行流界，或打开「任务管理器 › 启动应用」手动设置 FlowAcross。",
+        "Security software may have blocked the change to startup items. Allow FlowAcross in your security software, or open \"Task Manager › Startup apps\" and set FlowAcross manually.",
+    )
 }
 
 #[cfg(target_os = "macos")]
 fn fix_hint() -> &'static str {
-    "请确认「~/Library/LaunchAgents」文件夹可以写入，或在「系统设置 › 通用 › 登录项」里手动设置流界。"
+    tr(
+        "请确认「~/Library/LaunchAgents」文件夹可以写入，或在「系统设置 › 通用 › 登录项」里手动设置流界。",
+        "Make sure the \"~/Library/LaunchAgents\" folder is writable, or set FlowAcross manually in \"System Settings › General › Login Items\".",
+    )
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "macos")))]
 fn fix_hint() -> &'static str {
-    "请在系统的开机启动设置里手动设置流界。"
+    tr(
+        "请在系统的开机启动设置里手动设置流界。",
+        "Set FlowAcross manually in your system's startup settings.",
+    )
 }
 
 #[cfg(test)]

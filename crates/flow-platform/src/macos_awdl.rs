@@ -84,7 +84,10 @@ pub fn install() -> Result<(), PlatformError> {
     );
     run_as_admin(
         &cmd,
-        "流界需要管理员权限，安装低延迟模式的后台服务（跨屏时关闭 AWDL）。",
+        flow_core::i18n::tr(
+            "流界需要管理员权限，安装低延迟模式的后台服务（跨屏时关闭 AWDL）。",
+            "FlowAcross needs administrator permission to install the background service for Low-latency mode (it turns AWDL off while you move across screens).",
+        ),
     )
 }
 
@@ -98,7 +101,13 @@ pub fn uninstall() -> Result<(), PlatformError> {
         script = sh_quote(SCRIPT_PATH),
         dir = sh_quote(SCRIPT_DIR),
     );
-    run_as_admin(&cmd, "流界需要管理员权限，移除低延迟模式的后台服务。")
+    run_as_admin(
+        &cmd,
+        flow_core::i18n::tr(
+            "流界需要管理员权限，移除低延迟模式的后台服务。",
+            "FlowAcross needs administrator permission to remove the background service for Low-latency mode.",
+        ),
+    )
 }
 
 /// 创建或删除标志文件，通知后台服务关闭 / 恢复 AWDL。
@@ -108,7 +117,12 @@ pub fn uninstall() -> Result<(), PlatformError> {
 pub fn set_active(active: bool) -> Result<(), PlatformError> {
     let flag = std::path::Path::new(FLAG);
     if active {
-        create_flag(flag).map_err(|e| PlatformError::Os(format!("无法创建标志文件 {FLAG}（{e}）")))
+        create_flag(flag).map_err(|e| {
+            PlatformError::Os(flow_core::tr!(
+                "无法创建标志文件 {FLAG}（{e}）",
+                "Couldn't create the flag file {FLAG} ({e})"
+            ))
+        })
     } else {
         let _ = std::fs::remove_file(flag);
         Ok(())
@@ -151,14 +165,25 @@ fn run_as_admin(cmd: &str, prompt: &str) -> Result<(), PlatformError> {
         .arg("-e")
         .arg(script)
         .output()
-        .map_err(|e| PlatformError::Os(format!("无法请求管理员授权：{e}")))?;
+        .map_err(|e| {
+            PlatformError::Os(flow_core::tr!(
+                "无法请求管理员授权：{e}",
+                "Couldn't request administrator authorization: {e}"
+            ))
+        })?;
     if out.status.success() {
         return Ok(());
     }
     let err = String::from_utf8_lossy(&out.stderr);
     // 用户点了取消：AppleScript 错误 -128。
     if err.contains("-128") {
-        return Err(PlatformError::Os("已取消管理员授权".into()));
+        return Err(PlatformError::Os(
+            flow_core::i18n::tr(
+                "已取消管理员授权",
+                "Administrator authorization was canceled",
+            )
+            .into(),
+        ));
     }
     Err(PlatformError::Os(err.trim().to_string()))
 }

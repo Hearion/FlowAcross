@@ -1,0 +1,2 @@
+/* 中文系统上 macOS 用这里的文字替换 Info.plist 里的英文说明。 */
+"NSLocalNetworkUsageDescription" = "流界需要访问本地网络，用来发现并连接同一网络中运行流界的其他电脑。";

@@ -13,8 +13,10 @@ use flow_core::files::{
     CHUNK_SIZE, FileOffer, Incoming, MAX_DEPTH, MAX_ENTRIES, MAX_LISTED, Pacer, ReceiveStep,
     is_junk, paced_chunk, sanitize_component, unique_name,
 };
+use flow_core::i18n::tr;
 use flow_core::layout::DeviceId;
 use flow_core::protocol::Message;
+use flow_core::tr;
 use flow_net::{LinkReceiver, LinkSender};
 use serde::Serialize;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -49,10 +51,23 @@ fn display_name(path: &Path) -> String {
 pub fn io_text(path: &Path, e: &std::io::Error) -> String {
     let name = display_name(path);
     match e.kind() {
-        ErrorKind::NotFound => format!("找不到「{name}」，可能已被移动或删除，请重新复制。"),
-        ErrorKind::PermissionDenied => format!("没有权限读写「{name}」。"),
-        ErrorKind::StorageFull => "磁盘空间不足，请清理后重试。".into(),
-        _ => format!("读写「{name}」失败：{e}"),
+        ErrorKind::NotFound => tr!(
+            "找不到「{name}」，可能已被移动或删除，请重新复制。",
+            "Couldn't find \"{name}\". It may have been moved or deleted. Please copy it again."
+        ),
+        ErrorKind::PermissionDenied => tr!(
+            "没有权限读写「{name}」。",
+            "No permission to read or write \"{name}\"."
+        ),
+        ErrorKind::StorageFull => tr(
+            "磁盘空间不足，请清理后重试。",
+            "Not enough disk space. Free up some space and try again.",
+        )
+        .into(),
+        _ => tr!(
+            "读写「{name}」失败：{e}",
+            "Couldn't read or write \"{name}\": {e}"
+        ),
     }
 }
 
@@ -83,12 +98,17 @@ fn walk_into(
     out: &mut Vec<Entry>,
 ) -> Result<(), String> {
     if out.len() >= MAX_ENTRIES {
-        return Err(format!(
-            "文件太多（超过 {MAX_ENTRIES} 个），请分批复制或先压缩。"
+        return Err(tr!(
+            "文件太多（超过 {MAX_ENTRIES} 个），请分批复制或先压缩。",
+            "Too many files (more than {MAX_ENTRIES}). Copy them in batches or compress them first."
         ));
     }
     if depth > MAX_DEPTH {
-        return Err("文件夹层级太深，请先压缩后再复制。".into());
+        return Err(tr(
+            "文件夹层级太深，请先压缩后再复制。",
+            "The folders are nested too deeply. Compress them first, then copy.",
+        )
+        .into());
     }
     if meta.is_dir() {
         out.push(Entry {
@@ -179,7 +199,7 @@ impl Ticket {
 }
 
 fn net_text<E: std::fmt::Display>(e: E) -> String {
-    format!("传输中断：{e}")
+    tr!("传输中断：{e}", "Transfer interrupted: {e}")
 }
 
 /// 在传输流上发送 `roots`（已收到对方的 `FileRequest`）。返回前已发出 `FileEnd`，
@@ -232,8 +252,9 @@ pub async fn send(
             };
             buf.truncate(n);
             if n == 0 {
-                return Err(format!(
+                return Err(tr!(
                     "「{}」在传输过程中被修改了，请重新复制。",
+                    "\"{}\" was modified during the transfer. Please copy it again.",
                     display_name(&e.abs)
                 ));
             }
@@ -265,7 +286,11 @@ pub async fn send(
 }
 
 fn peer_gone() -> String {
-    "对方取消了接收，或连接已断开。".into()
+    tr(
+        "对方取消了接收，或连接已断开。",
+        "The other device canceled receiving, or the connection was lost.",
+    )
+    .into()
 }
 
 /// 实际收到的字节数最多可以比清单声明的多出这么多（清单发出后文件可能又变大了一点）。
@@ -347,7 +372,13 @@ async fn receive_into(
     loop {
         let msg = match rx.recv().await {
             Ok(Some(m)) => m,
-            Ok(None) => return Err("传输中断：对方停止了发送。".into()),
+            Ok(None) => {
+                return Err(tr(
+                    "传输中断：对方停止了发送。",
+                    "Transfer interrupted: the other device stopped sending.",
+                )
+                .into());
+            }
             Err(e) => return Err(net_text(e)),
         };
         match incoming.step(&msg).map_err(|e| e.to_string())? {
@@ -375,14 +406,15 @@ async fn receive_into(
             }
             ReceiveStep::Write { data, last } => {
                 let Some((f, p)) = file.as_mut() else {
-                    return Err("传输数据格式错误".into());
+                    return Err(tr("传输数据格式错误", "The transfer data is malformed").into());
                 };
                 received += data.len() as u64;
                 if received > limit {
-                    return Err(
-                        "对方发来的内容比它声明的大得多，已停止接收。请在对方电脑上重新复制后再试。"
-                            .into(),
-                    );
+                    return Err(tr(
+                        "对方发来的内容比它声明的大得多，已停止接收。请在对方电脑上重新复制后再试。",
+                        "The other device sent far more data than it declared, so receiving was stopped. Copy the items again on the other computer and retry.",
+                    )
+                    .into());
                 }
                 f.write_all(data).await.map_err(|e| io_text(p, &e))?;
                 ticket.add(data.len());

@@ -146,7 +146,7 @@ impl Keys {
                 )
             })
             .ok_or_else(|| {
-                PlatformError::Os("无法生成键盘映射（系统缺少 xkb 键盘布局数据）".into())
+                PlatformError::Os(flow_core::i18n::tr("无法生成键盘映射（系统缺少 xkb 键盘布局数据）", "Couldn't build the keymap (the system is missing xkb keyboard layout data)").into())
             })?;
         Ok(Self {
             text: keymap.get_as_string(xkb::KEYMAP_FORMAT_TEXT_V1),
@@ -271,21 +271,47 @@ pub struct WlrInjector {
 
 impl WlrInjector {
     pub fn new() -> Result<Self, PlatformError> {
-        let fail = |e: &dyn std::fmt::Display| os_err("初始化键鼠注入失败", e);
+        let fail = |e: &dyn std::fmt::Display| {
+            os_err(
+                flow_core::i18n::tr(
+                    "初始化键鼠注入失败",
+                    "Couldn't set up keyboard and mouse injection",
+                ),
+                e,
+            )
+        };
         let conn = linux_wl::connect()?;
         let (globals, mut queue): (GlobalList, EventQueue<InjectState>) =
             registry_queue_init(&conn).map_err(|e| fail(&e))?;
         let qh = queue.handle();
         let mut state = InjectState::default();
-        let seat: wl_seat::WlSeat = globals
-            .bind(&qh, 1..=7, ())
-            .map_err(|e| os_err("合成器没有输入席位（wl_seat）", e))?;
-        let pointers: ZwlrVirtualPointerManagerV1 = globals
-            .bind(&qh, 1..=2, ())
-            .map_err(|e| os_err("合成器不支持虚拟指针协议", e))?;
-        let keyboards: ZwpVirtualKeyboardManagerV1 = globals
-            .bind(&qh, 1..=1, ())
-            .map_err(|e| os_err("合成器不支持虚拟键盘协议", e))?;
+        let seat: wl_seat::WlSeat = globals.bind(&qh, 1..=7, ()).map_err(|e| {
+            os_err(
+                flow_core::i18n::tr(
+                    "合成器没有输入席位（wl_seat）",
+                    "The compositor has no input seat (wl_seat)",
+                ),
+                e,
+            )
+        })?;
+        let pointers: ZwlrVirtualPointerManagerV1 = globals.bind(&qh, 1..=2, ()).map_err(|e| {
+            os_err(
+                flow_core::i18n::tr(
+                    "合成器不支持虚拟指针协议",
+                    "The compositor doesn't support the virtual pointer protocol",
+                ),
+                e,
+            )
+        })?;
+        let keyboards: ZwpVirtualKeyboardManagerV1 = globals.bind(&qh, 1..=1, ()).map_err(|e| {
+            os_err(
+                flow_core::i18n::tr(
+                    "合成器不支持虚拟键盘协议",
+                    "The compositor doesn't support the virtual keyboard protocol",
+                ),
+                e,
+            )
+        })?;
         let per_output = pointers.version() >= 2;
 
         // 取本机键盘当前的映射：先问有没有键盘，有就要来它的映射。
@@ -337,14 +363,22 @@ impl WlrInjector {
     }
 
     fn flush(&mut self) -> Result<(), PlatformError> {
-        self.conn.flush().map_err(|e| os_err("注入输入失败", e))?;
+        self.conn.flush().map_err(|e| {
+            os_err(
+                flow_core::i18n::tr("注入输入失败", "Couldn't inject input"),
+                e,
+            )
+        })?;
         // 这条连接平时只发不收：隔一阵做一次往返，把合成器发来的事件读掉，也能及时发现连接断了。
         self.unread += 1;
         if self.unread >= 256 {
             self.unread = 0;
-            self.queue
-                .roundtrip(&mut self.state)
-                .map_err(|e| os_err("注入输入失败", e))?;
+            self.queue.roundtrip(&mut self.state).map_err(|e| {
+                os_err(
+                    flow_core::i18n::tr("注入输入失败", "Couldn't inject input"),
+                    e,
+                )
+            })?;
         }
         Ok(())
     }
@@ -1523,26 +1557,45 @@ impl WlrCapture {
 impl InputCapture for WlrCapture {
     fn start(&mut self, handler: CaptureHandler) -> Result<(), PlatformError> {
         self.stop();
-        let fail = |e: &dyn std::fmt::Display| os_err("监听键鼠失败", e);
+        let fail = |e: &dyn std::fmt::Display| {
+            os_err(
+                flow_core::i18n::tr(
+                    "监听键鼠失败",
+                    "Couldn't listen for keyboard and mouse input",
+                ),
+                e,
+            )
+        };
         let conn = linux_wl::connect()?;
         let (globals, mut queue): (GlobalList, EventQueue<Capture>) =
             registry_queue_init(&conn).map_err(|e| fail(&e))?;
         let qh = queue.handle();
-        let need =
-            |what: &str| PlatformError::Os(format!("合成器不支持{what}，无法把键鼠切到其他电脑"));
+        let need = |zh: &'static str, en: &'static str| {
+            let what = flow_core::i18n::tr(zh, en);
+            PlatformError::Os(flow_core::tr!(
+                "合成器不支持{what}，无法把键鼠切到其他电脑",
+                "The compositor doesn't support {what}, so the keyboard and mouse can't switch to other computers"
+            ))
+        };
         let compositor: wl_compositor::WlCompositor =
             globals.bind(&qh, 1..=4, ()).map_err(|e| fail(&e))?;
         let shm: wl_shm::WlShm = globals.bind(&qh, 1..=1, ()).map_err(|e| fail(&e))?;
         let seat: wl_seat::WlSeat = globals.bind(&qh, 1..=7, ()).map_err(|e| fail(&e))?;
         let layer_shell: ZwlrLayerShellV1 = globals
             .bind(&qh, 1..=4, ())
-            .map_err(|_| need(" layer-shell 协议"))?;
-        let constraints: ZwpPointerConstraintsV1 = globals
-            .bind(&qh, 1..=1, ())
-            .map_err(|_| need("指针锁定协议（pointer-constraints）"))?;
-        let relative: ZwpRelativePointerManagerV1 = globals
-            .bind(&qh, 1..=1, ())
-            .map_err(|_| need("相对指针协议（relative-pointer）"))?;
+            .map_err(|_| need(" layer-shell 协议", "the layer-shell protocol"))?;
+        let constraints: ZwpPointerConstraintsV1 = globals.bind(&qh, 1..=1, ()).map_err(|_| {
+            need(
+                "指针锁定协议（pointer-constraints）",
+                "the pointer lock protocol (pointer-constraints)",
+            )
+        })?;
+        let relative: ZwpRelativePointerManagerV1 = globals.bind(&qh, 1..=1, ()).map_err(|_| {
+            need(
+                "相对指针协议（relative-pointer）",
+                "the relative pointer protocol (relative-pointer)",
+            )
+        })?;
         let inhibit: Option<ZwpKeyboardShortcutsInhibitManagerV1> =
             globals.bind(&qh, 1..=1, ()).ok();
         let viewporter: Option<WpViewporter> = globals.bind(&qh, 1..=1, ()).ok();
@@ -1596,11 +1649,21 @@ impl InputCapture for WlrCapture {
                     |event| for_repeat.report(event),
                 )
             })
-            .map_err(|e| os_err("无法创建输入线程", e))?;
+            .map_err(|e| {
+                os_err(
+                    flow_core::i18n::tr("无法创建输入线程", "Couldn't create the input thread"),
+                    e,
+                )
+            })?;
         let thread = std::thread::Builder::new()
             .name("flowacross-wl-input".into())
             .spawn(move || run(queue, state))
-            .map_err(|e| os_err("无法创建输入线程", e))?;
+            .map_err(|e| {
+                os_err(
+                    flow_core::i18n::tr("无法创建输入线程", "Couldn't create the input thread"),
+                    e,
+                )
+            })?;
         *ACTIVE.lock().unwrap_or_else(|e| e.into_inner()) = Some(shared.clone());
         self.shared = Some(shared);
         self.thread = Some(thread);

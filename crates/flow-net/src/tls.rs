@@ -144,8 +144,12 @@ pub fn server_config(id: &Identity) -> Result<quinn::ServerConfig, NetError> {
         .with_client_cert_verifier(PeerCertVerifier::new())
         .with_single_cert(chain, key)?;
     tls.alpn_protocols = vec![ALPN.to_vec()];
-    let crypto = quinn::crypto::rustls::QuicServerConfig::try_from(tls)
-        .map_err(|e| NetError::Other(format!("QUIC 服务端配置失败：{e}")))?;
+    let crypto = quinn::crypto::rustls::QuicServerConfig::try_from(tls).map_err(|e| {
+        NetError::Other(flow_core::tr!(
+            "QUIC 服务端配置失败：{e}",
+            "Couldn't configure the QUIC server: {e}"
+        ))
+    })?;
     let mut cfg = quinn::ServerConfig::with_crypto(Arc::new(crypto));
     cfg.transport_config(transport());
     Ok(cfg)
@@ -159,8 +163,12 @@ pub fn client_config(id: &Identity) -> Result<quinn::ClientConfig, NetError> {
         .with_custom_certificate_verifier(PeerCertVerifier::new())
         .with_client_auth_cert(chain, key)?;
     tls.alpn_protocols = vec![ALPN.to_vec()];
-    let crypto = quinn::crypto::rustls::QuicClientConfig::try_from(tls)
-        .map_err(|e| NetError::Other(format!("QUIC 客户端配置失败：{e}")))?;
+    let crypto = quinn::crypto::rustls::QuicClientConfig::try_from(tls).map_err(|e| {
+        NetError::Other(flow_core::tr!(
+            "QUIC 客户端配置失败：{e}",
+            "Couldn't configure the QUIC client: {e}"
+        ))
+    })?;
     let mut cfg = quinn::ClientConfig::new(Arc::new(crypto));
     cfg.transport_config(transport());
     Ok(cfg)
@@ -220,7 +228,15 @@ pub fn random_bytes<const N: usize>() -> Result<[u8; N], NetError> {
     rustls::crypto::ring::default_provider()
         .secure_random
         .fill(&mut out)
-        .map_err(|_| NetError::Other("系统随机数生成失败".into()))?;
+        .map_err(|_| {
+            NetError::Other(
+                flow_core::i18n::tr(
+                    "系统随机数生成失败",
+                    "The system random number generator failed",
+                )
+                .into(),
+            )
+        })?;
     Ok(out)
 }
 
@@ -229,7 +245,15 @@ pub fn random_bytes<const N: usize>() -> Result<[u8; N], NetError> {
 pub fn channel_binding(conn: &quinn::Connection) -> Result<[u8; 32], NetError> {
     let mut out = [0u8; 32];
     conn.export_keying_material(&mut out, b"EXPORTER-flowacross-pairing-v2", b"")
-        .map_err(|_| NetError::Other("无法从加密连接导出配对密钥".into()))?;
+        .map_err(|_| {
+            NetError::Other(
+                flow_core::i18n::tr(
+                    "无法从加密连接导出配对密钥",
+                    "Couldn't derive the pairing key from the encrypted connection",
+                )
+                .into(),
+            )
+        })?;
     Ok(out)
 }
 
