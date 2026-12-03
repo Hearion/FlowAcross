@@ -1830,9 +1830,11 @@ code {
 }
 
 /* 常用设置 */
-/* 常用设置：布局图下面的一条，三个控件横排，放不下就换行 */
+/* 常用设置：布局图下面的一条，三个控件和「全部设置」横排；放不下时（窄窗口、英文较长）改成两列两行，
+   不让「全部设置」单独掉到第二行。 */
 .fa-quick-settings {
   flex: none;
+  container-type: inline-size;
 }
 
 .fa-quick-group {
@@ -1898,6 +1900,23 @@ code {
 
 .fa-quick-more:hover {
   color: var(--fa-accent);
+}
+
+@container (max-width: 600px) {
+  .fa-quick-group {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  /* 两列排不满时（有的系统不显示某个开关），最后一格占满一行。 */
+  .fa-quick-group > :last-child:nth-child(odd) {
+    grid-column: span 2;
+  }
+
+  .fa-quick-more {
+    justify-content: flex-end;
+    min-height: 44px;
+  }
 }
 
 .fa-quick-more svg {
@@ -3268,17 +3287,8 @@ code {
 
 /* ============ 窄窗口 ============ */
 @media (max-width: 1120px) {
-  .fa-frame {
-    grid-template-columns: 142px minmax(0, 1fr);
-  }
-
   .fa-layout-view {
     grid-template-columns: minmax(0, 1fr) 262px;
-  }
-
-  .fa-nav-item {
-    gap: 7px;
-    padding: 0 8px;
   }
 
   .fa-workspace {

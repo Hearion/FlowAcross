@@ -537,7 +537,7 @@ export default function App() {
 
                     <section className="fa-quick-settings" aria-label={t("常用设置", "Quick settings")}>
                       <div className="fa-quick-group">
-                        <QuickSwitch icon={<ClipboardIcon />} label={t("共享剪贴板", "Share clipboard")} checked={s.clipboard} onChange={(v) => update({ clipboard: v })} />
+                        <QuickSwitch icon={<ClipboardIcon />} label={t("共享剪贴板", "Clipboard")} checked={s.clipboard} onChange={(v) => update({ clipboard: v })} />
                         {!state.unsupported.edge_glow && (
                           <QuickSwitch
                             icon={<EdgeIcon />}
@@ -553,12 +553,12 @@ export default function App() {
                           <div className="fa-quick-row">
                             <span id="fa-quick-hold-label" className="fa-quick-label">
                               <PointerIcon />
-                              {t("跨屏触发", "Screen crossing")}
+                              {t("跨屏触发", "Crossing")}
                             </span>
                             <Select
                               labelledBy="fa-quick-hold-label"
                               value={s.hold_key}
-                              options={HOLD_OPTIONS.map((o) => (o.value === "none" ? { value: o.value, label: t("直接跨屏", "Cross directly") } : { value: o.value, label: t(`按住 ${o.label}`, `Hold ${o.label}`), hold: o.label }))}
+                              options={HOLD_OPTIONS.map((o) => (o.value === "none" ? { value: o.value, label: t("直接跨屏", "Direct") } : { value: o.value, label: t(`按住 ${o.label}`, `Hold ${o.label}`), hold: o.label }))}
                               onChange={(v) => update({ hold_key: v })}
                             />
                           </div>
