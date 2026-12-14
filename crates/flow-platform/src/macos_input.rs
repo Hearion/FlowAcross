@@ -61,6 +61,7 @@ unsafe extern "C" {
     ) -> *mut c_void;
     fn CGEventTapEnable(tap: *mut c_void, enable: bool);
     fn CGEventGetLocation(event: CGEventRef) -> CGPoint;
+    fn CGEventGetTimestamp(event: CGEventRef) -> u64;
     fn CGEventGetFlags(event: CGEventRef) -> u64;
     fn CGEventGetIntegerValueField(event: CGEventRef, field: u32) -> i64;
     fn CGEventGetDoubleValueField(event: CGEventRef, field: u32) -> f64;
@@ -96,6 +97,11 @@ unsafe extern "C" {
     // 私有接口：允许后台应用隐藏光标（Barrier、Deskflow 等同类软件都依赖它）。
     fn _CGSDefaultConnection() -> i32;
     fn CGSSetConnectionProperty(cid: i32, target: i32, key: CFStringRef, value: CFTypeRef) -> i32;
+}
+
+unsafe extern "C" {
+    /// 系统启动以来的纳秒数；和 `CGEventGetTimestamp` 用的是同一个时钟。
+    fn clock_gettime_nsec_np(clock_id: u32) -> u64;
 }
 
 #[link(name = "CoreFoundation", kind = "framework")]
@@ -206,6 +212,34 @@ struct TapState {
     handler: CaptureHandler,
     tap: *mut c_void,
     scroll: (f64, f64),
+    last_cursor: CGPoint,
+    has_cursor: bool,
+}
+
+/// 别的程序（例如 Exit.app）会缓冲再重放自己看到的事件。重放时时间戳还是事件的创建时刻，
+/// 超过这个时间才收到的 FLOW 事件一定不是刚注入的。
+const STALE_INJECTED_NS: u64 = 2_000_000_000;
+const CLOCK_UPTIME_RAW: u32 = 8;
+
+fn stale_injected(now: u64, ts: u64) -> bool {
+    // 媒体键的事件时间戳是 0，不能当成几十年前的事件。
+    ts != 0 && now.saturating_sub(ts) > STALE_INJECTED_NS
+}
+
+fn is_mouse_event(kind: u32) -> bool {
+    matches!(
+        kind,
+        MOUSE_MOVED
+            | LEFT_DRAGGED
+            | RIGHT_DRAGGED
+            | OTHER_DRAGGED
+            | LEFT_DOWN
+            | LEFT_UP
+            | RIGHT_DOWN
+            | RIGHT_UP
+            | OTHER_DOWN
+            | OTHER_UP
+    )
 }
 
 unsafe extern "C" fn tap_callback(
@@ -222,7 +256,29 @@ unsafe extern "C" fn tap_callback(
         return event;
     }
     // SAFETY: event 由系统传入，回调期间有效。
-    if unsafe { CGEventGetIntegerValueField(event, FIELD_USER_DATA) } == INJECTED_MARK as i64 {
+    let injected =
+        unsafe { CGEventGetIntegerValueField(event, FIELD_USER_DATA) } == INJECTED_MARK as i64;
+    if injected {
+        // SAFETY: 同上。重放的事件已经让光标跳到了旧位置，先拉回来再丢掉，否则会一直抽搐。
+        let stale = stale_injected(unsafe { clock_gettime_nsec_np(CLOCK_UPTIME_RAW) }, unsafe {
+            CGEventGetTimestamp(event)
+        });
+        if stale {
+            if state.has_cursor && is_mouse_event(kind) {
+                unsafe { CGWarpMouseCursorPosition(state.last_cursor) };
+            }
+            return std::ptr::null_mut();
+        }
+    }
+    if matches!(
+        kind,
+        MOUSE_MOVED | LEFT_DRAGGED | RIGHT_DRAGGED | OTHER_DRAGGED
+    ) {
+        // 记下光标最近一次正常移动到的位置，重放时拉回这里。
+        state.last_cursor = unsafe { CGEventGetLocation(event) };
+        state.has_cursor = true;
+    }
+    if injected {
         return event;
     }
     // 回调里 panic 会直接终止进程：兜住，出错时放行并恢复光标。
@@ -448,6 +504,8 @@ fn run_tap(
         handler,
         tap: std::ptr::null_mut(),
         scroll: (0.0, 0.0),
+        last_cursor: CGPoint::default(),
+        has_cursor: false,
     }));
     // SAFETY: state 在 CFRunLoopRun 返回、tap 失效之后才释放；所有 CF 对象按 Create 规则释放。
     unsafe {
@@ -1079,6 +1137,17 @@ const REMOTE_CLIPBOARD_TYPE: &str = "com.apple.is-remote-clipboard";
 
 #[cfg(test)]
 mod tests {
+    use super::{STALE_INJECTED_NS, stale_injected};
+
+    #[test]
+    fn only_old_injected_events_are_treated_as_replays() {
+        assert!(!stale_injected(0, 0));
+        assert!(!stale_injected(10_000_000, 9_000_000));
+        assert!(!stale_injected(STALE_INJECTED_NS, 1));
+        assert!(stale_injected(STALE_INJECTED_NS + 2, 1));
+        assert!(stale_injected(10_000_000_000, 1));
+    }
+
     #[test]
     fn captured_lines_and_injected_lines_use_the_same_ratio() {
         // 本机滚 3 行 = 一格；对方是 Mac 的话注入回去还是 3 行，不会越传越快。
