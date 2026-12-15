@@ -29,9 +29,10 @@ use flow_core::layout::{DeviceId, Display, DisplayId, Layout, SharedLayout};
 use flow_core::pairing::{Nonce, PairingCode, commitment, device_id, sas_code, verify_commitment};
 use flow_core::protocol::{
     ByeReason, DisplayInfo, MAX_KEYSTROKE_KEYS, Message, Os, PROTOCOL_VERSION, clean_name,
-    peer_supports_remote_actions, peer_supports_secure, peer_supports_wake, sane_displays,
-    settle_displays,
+    peer_sends_move_tail, peer_supports_remote_actions, peer_supports_secure, peer_supports_wake,
+    sane_displays, settle_displays,
 };
+use flow_core::smooth::MoveSmoother;
 use flow_core::switching::{SwitchPolicy, accepts_control};
 use flow_core::throttle::{MoveThrottle, RateLimit};
 use flow_net::discovery::{Advert, Discovery, DiscoveryEvent, Found};
@@ -541,6 +542,21 @@ struct Controlled {
     /// 中途改了「Windows 键盘的修饰键」设置也不会按下一个键、抬起另一个键（卡键）。
     mapped: HashMap<KeyCode, KeyCode>,
     last_seen: Instant,
+    /// 网络停顿时平滑光标；时间从 `since` 算起。
+    moves: MoveSmoother,
+    since: Instant,
+}
+
+impl Controlled {
+    fn now_ms(&self) -> u64 {
+        self.since.elapsed().as_millis() as u64
+    }
+
+    /// 多久之后该调用 [`Engine::tick_remote_move`]；光标不用自己动时为 `None`。
+    fn next_tick(&self) -> Option<Duration> {
+        let due = self.moves.deadline()?;
+        Some(Duration::from_millis(due.saturating_sub(self.now_ms())))
+    }
 }
 
 /// 被控制方换算对方的修饰键。PC 键盘控制 Mac 时按设置里的键位（默认 Ctrl → ⌘）；
@@ -3545,7 +3561,7 @@ impl Engine {
         let writer = tokio::spawn(async move {
             let epoch = Instant::now();
             let now = || epoch.elapsed().as_millis() as u64;
-            let mut throttle = MoveThrottle::new(MOUSE_SEND_INTERVAL_MS);
+            let mut throttle = MoveThrottle::new(MOUSE_SEND_INTERVAL_MS).with_tail(moves.enabled());
             // 最近一次用数据报发出、还没在可靠流上确认过的鼠标位置。
             let mut last_datagram_move: Option<Message> = None;
             loop {
@@ -3590,15 +3606,31 @@ impl Engine {
             }
         });
 
-        // 数据报里的鼠标位置：每批只处理最新的一个。
+        // 数据报里的鼠标位置：每批只处理最新的一个。迟迟没有新位置时自己动光标，盖过网络停顿。
+        let tail = peer_sends_move_tail(&version) || cfg!(test);
         let datagrams = {
             let engine = self.clone();
             let peer = peer.clone();
             let mut rx = MoveReceiver::new(conn.clone());
             tokio::spawn(async move {
-                while let Ok(m) = rx.recv_latest().await {
-                    if let Some(m) = m {
-                        engine.on_remote_input(&peer, os, m);
+                let mut wait: Option<Duration> = None;
+                loop {
+                    let recv = rx.recv_latest();
+                    tokio::pin!(recv);
+                    // 等待期间一直是同一次接收，不会因为中途去动光标而丢掉读到一半的数据。
+                    let got = loop {
+                        tokio::select! {
+                            biased;
+                            m = &mut recv => break m,
+                            _ = tokio::time::sleep(wait.unwrap_or_default()), if wait.is_some() => {
+                                wait = engine.tick_remote_move(&peer);
+                            }
+                        }
+                    };
+                    match got {
+                        Ok(Some(m)) => wait = engine.on_remote_move(&peer, m, tail),
+                        Ok(None) => {}
+                        Err(_) => break,
                     }
                 }
             })
@@ -4793,7 +4825,12 @@ impl Engine {
                     display,
                     x,
                     y,
-                } if session == c.session => Some(Remote::Move(display, x, y)),
+                } if session == c.session => {
+                    // 可靠流上的位置是准确的（点击前补发的就是它），直接到位。
+                    let now = c.now_ms();
+                    c.moves.snap(&display, x, y, now);
+                    Some(Remote::Move(display, x, y))
+                }
                 Message::Button { button, down } => {
                     c.pressed.on_button(button, down);
                     Some(Remote::Button(button, down))
@@ -4863,6 +4900,66 @@ impl Engine {
             }
             None => {}
         }
+    }
+
+    /// 数据报里的鼠标位置。返回多久之后该调用 [`Self::tick_remote_move`]。
+    fn on_remote_move(&self, peer: &DeviceId, msg: Message, tail: bool) -> Option<Duration> {
+        let Message::MouseMove {
+            session,
+            display,
+            x,
+            y,
+        } = msg
+        else {
+            return None;
+        };
+        // 整个过程拿着 `state`，和 `on_remote_input` 一样：暂停完成后不会再注入。
+        let st = self.lock();
+        if !Self::accepting(&st, peer) {
+            return None;
+        }
+        let (x, y, next) = {
+            let mut guard = self.inner.controlled.lock().expect("controlled");
+            let c = guard
+                .as_mut()
+                .filter(|c| &c.by == peer && c.session == session)?;
+            c.last_seen = Instant::now();
+            let now = c.now_ms();
+            let (x, y) = if c.pressed.any_button() {
+                // 正在拖拽（画线、选文字、拖文件）：只用真实的位置，不能多走。
+                c.moves.snap(&display, x, y, now);
+                (x, y)
+            } else {
+                c.moves.push(&display, x, y, now, tail)
+            };
+            (x, y, c.next_tick())
+        };
+        self.remote_activity();
+        self.controller().note_remote_input();
+        self.inject(|i| i.move_to(&display, x, y));
+        next
+    }
+
+    /// 没收到新位置时自己动光标（见 [`flow_core::smooth`]）。返回多久之后再调用一次。
+    fn tick_remote_move(&self, peer: &DeviceId) -> Option<Duration> {
+        let st = self.lock();
+        if !Self::accepting(&st, peer) {
+            return None;
+        }
+        let (to, next) = {
+            let mut guard = self.inner.controlled.lock().expect("controlled");
+            let c = guard.as_mut().filter(|c| &c.by == peer)?;
+            let now = c.now_ms();
+            let to = c
+                .moves
+                .tick(now)
+                .map(|(display, x, y)| (display.to_owned(), x, y));
+            (to, c.next_tick())
+        };
+        if let Some((display, x, y)) = to {
+            self.inject(|i| i.move_to(&display, x, y));
+        }
+        next
     }
 
     /// 快捷键映射：`peer` 请本机按一下这组键（修饰键在前）。键鼠不用先切过来。
@@ -4971,6 +5068,8 @@ impl Engine {
         // 屏幕熄着的话先点亮：外接显示器熄屏后可能已经断开，鼠标移动落不到它上面。
         self.remote_activity();
         self.set_input_at(None);
+        let mut moves = MoveSmoother::default();
+        moves.snap(display, x, y, 0);
         *self.inner.controlled.lock().expect("controlled") = Some(Controlled {
             by: peer.clone(),
             by_os: peer_os,
@@ -4978,6 +5077,8 @@ impl Engine {
             pressed: PressedState::default(),
             mapped: HashMap::new(),
             last_seen: Instant::now(),
+            moves,
+            since: Instant::now(),
         });
         self.inject(|i| i.move_to(display, x, y));
         self.edge_glow(&st, display, x, y);
@@ -6144,6 +6245,74 @@ mod tests {
             has_input(&b.engine, &idb) && !has_input(&b.engine, &ida)
         })
         .await;
+    }
+
+    /// 鼠标位置走真实连接：停手后光标正好停在最后的位置；网络停顿时顺势走，拖拽时不走。
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn remote_moves_are_smoothed_but_end_exactly() {
+        let (a, b) = paired("a-smooth", "b-smooth").await;
+        let (ida, idb) = (a.engine.local_id().clone(), b.engine.local_id().clone());
+        let mv = |x: f64| Message::MouseMove {
+            session: 1,
+            display: "1".into(),
+            x,
+            y: 10.0,
+        };
+        let at = |e: &Engine| {
+            let guard = e.inner.controlled.lock().unwrap();
+            let c = guard.as_ref().unwrap();
+            (c.moves.position(), c.moves.deadline())
+        };
+        enter(&a.engine, &idb, 1);
+        wait_for("B 被 A 控制", || {
+            b.engine.controlled_by() == Some(ida.clone())
+        })
+        .await;
+        for i in 1..=30 {
+            {
+                let st = a.engine.lock();
+                let _ = st.sessions[&idb].tx.send(mv(i as f64 * 10.0));
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        wait_for("光标停在最后的位置", || {
+            at(&b.engine) == ((300.0, 10.0), None)
+        })
+        .await;
+
+        // 直接喂给 B，之后不再有新位置，相当于网络停顿：光标顺势往前走。
+        let feed = || {
+            for i in 0..12 {
+                b.engine
+                    .on_remote_move(&ida, mv(300.0 + i as f64 * 10.0), true);
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+        feed();
+        std::thread::sleep(Duration::from_millis(20));
+        b.engine.tick_remote_move(&ida);
+        assert!(at(&b.engine).0.0 > 410.0);
+
+        // 按着鼠标按钮时只用真实的位置。
+        b.engine.on_remote_input(
+            &ida,
+            Os::current(),
+            Message::Button {
+                button: flow_core::keys::MouseButton::Left,
+                down: true,
+            },
+        );
+        feed();
+        assert_eq!(at(&b.engine), ((410.0, 10.0), None));
+        // 不是当前这次控制的位置不理会。
+        let other = Message::MouseMove {
+            session: 9,
+            display: "1".into(),
+            x: 1.0,
+            y: 1.0,
+        };
+        assert_eq!(b.engine.on_remote_move(&ida, other, true), None);
+        assert_eq!(at(&b.engine).0, (410.0, 10.0));
     }
 
     /// 暂停挡住双向控制，锁定只限制本机切出去，对方仍可进入。

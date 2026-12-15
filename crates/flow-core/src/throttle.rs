@@ -3,15 +3,27 @@
 //! 高回报率鼠标（1000 Hz 以上）每秒会产生上千个移动事件，逐条发给远端会让网络排队、
 //! 远端逐条注入也跟不上，表现为卡顿和延迟。这里限制两次发送鼠标位置的最小间隔，
 //! 间隔内只保留最新位置；其他消息（按键、点击、滚轮等）到来时先把待发的位置发出去，
-//! 保证"先移到那里再点"的顺序。时间由调用方以毫秒传入。
+//! 保证"先移到那里再点"的顺序。
+//!
+//! 用数据报发送时（[`MoveThrottle::with_tail`]），停手后还会把最后的位置补发几次：数据报会丢，
+//! 最后一条丢了光标就停在差一点的地方；对方也靠它分清"手停了"和"网络停顿"（见 [`crate::smooth`]）。
+//! 时间由调用方以毫秒传入。
 
 use crate::protocol::Message;
+
+/// 最后一次移动之后，隔这么久（毫秒）各补发一次。前几次要快，让对方尽早知道手停了；
+/// 后两次隔得远，网络停顿几十毫秒、连着丢几个包时也能补上。
+const TAIL_MS: [u64; 5] = [8, 16, 28, 48, 96];
 
 #[derive(Debug, Clone)]
 pub struct MoveThrottle {
     interval_ms: u64,
     last_sent_ms: Option<u64>,
     pending: Option<Message>,
+    /// 停手后是否补发。
+    tail: bool,
+    /// 最近发出的位置，和已经补发的次数。
+    sent: Option<(Message, usize)>,
 }
 
 impl MoveThrottle {
@@ -20,6 +32,21 @@ impl MoveThrottle {
             interval_ms,
             last_sent_ms: None,
             pending: None,
+            tail: false,
+            sent: None,
+        }
+    }
+
+    /// 停手后是否补发最后的位置。只在位置走数据报时打开，可靠流不会丢，不用补。
+    pub fn with_tail(mut self, tail: bool) -> Self {
+        self.tail = tail;
+        self
+    }
+
+    fn sent_move(&mut self, msg: &Message, now_ms: u64) {
+        self.last_sent_ms = Some(now_ms);
+        if self.tail {
+            self.sent = Some((msg.clone(), 0));
         }
     }
 
@@ -31,7 +58,7 @@ impl MoveThrottle {
                 .is_none_or(|t| now_ms.saturating_sub(t) >= self.interval_ms);
             if due {
                 self.pending = None;
-                self.last_sent_ms = Some(now_ms);
+                self.sent_move(&msg, now_ms);
                 vec![msg]
             } else {
                 self.pending = Some(msg);
@@ -40,25 +67,44 @@ impl MoveThrottle {
         } else {
             let mut out = Vec::with_capacity(2);
             if let Some(m) = self.pending.take() {
-                self.last_sent_ms = Some(now_ms);
+                self.sent_move(&m, now_ms);
                 out.push(m);
+            }
+            // 键鼠换了地方，原来那边的位置不用再补。
+            if matches!(
+                msg,
+                Message::Enter { .. } | Message::Leave { .. } | Message::ReleaseAll
+            ) {
+                self.sent = None;
             }
             out.push(msg);
             out
         }
     }
 
-    /// 待发的位置应在何时发出（毫秒）；没有待发位置时为 `None`。
+    /// 待发或要补发的位置应在何时发出（毫秒）；都没有时为 `None`。
     pub fn deadline(&self) -> Option<u64> {
-        self.pending.as_ref()?;
-        Some(self.last_sent_ms.unwrap_or(0) + self.interval_ms)
+        let last = self.last_sent_ms.unwrap_or(0);
+        if self.pending.is_some() {
+            return Some(last + self.interval_ms);
+        }
+        let (_, done) = self.sent.as_ref()?;
+        Some(last + TAIL_MS.get(*done)?)
     }
 
-    /// 到期后取出待发的位置。
+    /// 到期后取出待发或要补发的位置。
     pub fn flush(&mut self, now_ms: u64) -> Option<Message> {
-        let m = self.pending.take()?;
-        self.last_sent_ms = Some(now_ms);
-        Some(m)
+        if let Some(m) = self.pending.take() {
+            self.sent_move(&m, now_ms);
+            return Some(m);
+        }
+        if self.deadline().is_none_or(|due| now_ms < due) {
+            return None;
+        }
+        // 补发不改 `last_sent_ms`：手又动起来时照常马上发，补发的时间也都从最后一次移动算起。
+        let (m, done) = self.sent.as_mut()?;
+        *done += 1;
+        Some(m.clone())
     }
 }
 
@@ -113,6 +159,33 @@ mod tests {
         assert_eq!(t.deadline(), None);
         // 没有待发位置时，其他消息直接发出。
         assert_eq!(t.push(click(), 103), vec![click()]);
+    }
+
+    #[test]
+    fn last_move_is_repeated_after_the_hand_stops() {
+        let mut t = MoveThrottle::new(4).with_tail(true);
+        t.push(mv(1.0), 100);
+        t.push(mv(2.0), 101);
+        assert_eq!(t.flush(104), Some(mv(2.0)));
+        let mut repeats = vec![];
+        for ms in 105..400 {
+            if t.deadline().is_some_and(|d| ms >= d) {
+                assert_eq!(t.flush(ms), Some(mv(2.0)));
+                repeats.push(ms - 104);
+            }
+        }
+        assert_eq!(repeats, TAIL_MS);
+        assert_eq!(t.deadline(), None);
+        // 补发期间手又动了：马上发新位置，重新开始算。
+        t.push(mv(3.0), 400);
+        assert_eq!(t.flush(408), Some(mv(3.0)));
+        assert_eq!(t.push(mv(4.0), 409), vec![mv(4.0)]);
+        assert_eq!(t.deadline(), Some(417));
+        // 点击不影响补发；键鼠离开后不再补。
+        assert_eq!(t.push(click(), 410), vec![click()]);
+        assert_eq!(t.deadline(), Some(417));
+        t.push(Message::Leave { session: 1 }, 411);
+        assert_eq!(t.deadline(), None);
     }
 
     #[test]

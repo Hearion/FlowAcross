@@ -12,6 +12,7 @@
 //! - [`clipboard`]：剪贴板同步防回环。
 //! - [`files`]：跨设备复制文件（清单、路径校验、接收校验、什么时候去取）。
 //! - [`throttle`]：鼠标位置发送节流。
+//! - [`smooth`]：网络停顿时平滑被控端的鼠标位置。
 //! - [`hotkeys`]：自定义快捷键与快捷键映射。
 //! - [`diagnose`]：连接失败的原因和排查步骤、睡眠唤醒的判断。
 //! - [`autolock`]：按前台应用自动锁定在本机的判定、连接延迟的分级。
@@ -29,6 +30,7 @@ pub mod keys;
 pub mod layout;
 pub mod pairing;
 pub mod protocol;
+pub mod smooth;
 pub mod switching;
 pub mod throttle;
 

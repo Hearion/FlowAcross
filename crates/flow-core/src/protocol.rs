@@ -384,6 +384,16 @@ pub fn encode_frame(msg: &Message) -> Result<Vec<u8>, ProtocolError> {
 /// 从这个版本起，流界能接收数据报里的鼠标位置。对方版本更旧时只能走可靠流。
 pub const DATAGRAM_MOVES_SINCE: (u32, u32, u32) = (0, 1, 3);
 
+/// 从这个版本起，停手后会补发几次最后的鼠标位置（见 [`crate::throttle::MoveThrottle::with_tail`]）。
+/// 对方更旧时，被控端分不清"网络停顿"和"手停了"，不能顺着原来的速度继续移动光标。
+/// 两台电脑联调开发版本前，先把版本号改到不低于这个值。
+pub const MOVE_TAIL_SINCE: (u32, u32, u32) = (0, 2, 10);
+
+/// 对方停手后是否会补发鼠标位置（见 [`MOVE_TAIL_SINCE`]）。
+pub fn peer_sends_move_tail(peer_version: &str) -> bool {
+    version_at_least(peer_version, MOVE_TAIL_SINCE)
+}
+
 /// 编码数据报：4 字节大端序号 + 消息载荷。
 pub fn encode_datagram(seq: u32, msg: &Message) -> Result<Vec<u8>, ProtocolError> {
     let payload = encode_payload(msg)?;
