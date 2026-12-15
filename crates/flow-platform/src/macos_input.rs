@@ -29,7 +29,7 @@ type CGEventRef = *mut c_void;
 type CFTypeRef = *const c_void;
 
 #[repr(C)]
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct CGPoint {
     x: f64,
     y: f64,
@@ -212,8 +212,7 @@ struct TapState {
     handler: CaptureHandler,
     tap: *mut c_void,
     scroll: (f64, f64),
-    last_cursor: CGPoint,
-    has_cursor: bool,
+    replay: ReplayGuard,
 }
 
 /// 别的程序（例如 Exit.app）会缓冲再重放自己看到的事件。重放时时间戳还是事件的创建时刻，
@@ -226,20 +225,66 @@ fn stale_injected(now: u64, ts: u64) -> bool {
     ts != 0 && now.saturating_sub(ts) > STALE_INJECTED_NS
 }
 
-fn is_mouse_event(kind: u32) -> bool {
+fn is_move_or_drag(kind: u32) -> bool {
     matches!(
         kind,
-        MOUSE_MOVED
-            | LEFT_DRAGGED
-            | RIGHT_DRAGGED
-            | OTHER_DRAGGED
-            | LEFT_DOWN
-            | LEFT_UP
-            | RIGHT_DOWN
-            | RIGHT_UP
-            | OTHER_DOWN
-            | OTHER_UP
+        MOUSE_MOVED | LEFT_DRAGGED | RIGHT_DRAGGED | OTHER_DRAGGED
     )
+}
+
+fn is_mouse_event(kind: u32) -> bool {
+    is_move_or_drag(kind)
+        || matches!(
+            kind,
+            LEFT_DOWN | LEFT_UP | RIGHT_DOWN | RIGHT_UP | OTHER_DOWN | OTHER_UP
+        )
+}
+
+/// 过滤被其它程序重放的旧注入事件，并记录最近一次正常移动到的光标位置。
+#[derive(Default)]
+struct ReplayGuard {
+    last_cursor: Option<CGPoint>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum TapAction {
+    /// 丢弃重放事件；若已记录过光标位置且属于鼠标事件，先把光标拉回原位。
+    Drop { warp_to: Option<CGPoint> },
+    /// 正常的注入事件，直接放行给目标应用，不进入本机捕获处理器。
+    PassInjected,
+    /// 本机事件，继续交给捕获处理器翻译和判定。
+    ProcessLocal,
+}
+
+impl ReplayGuard {
+    fn inspect(
+        &mut self,
+        kind: u32,
+        injected: bool,
+        now_and_ts: impl FnOnce() -> (u64, u64),
+        location: impl FnOnce() -> CGPoint,
+    ) -> TapAction {
+        if injected {
+            let (now, ts) = now_and_ts();
+            if stale_injected(now, ts) {
+                let warp_to = if is_mouse_event(kind) {
+                    self.last_cursor
+                } else {
+                    None
+                };
+                return TapAction::Drop { warp_to };
+            }
+        }
+        if is_move_or_drag(kind) {
+            // 记下光标最近一次正常移动到的位置，重放时拉回这里。
+            self.last_cursor = Some(location());
+        }
+        if injected {
+            TapAction::PassInjected
+        } else {
+            TapAction::ProcessLocal
+        }
+    }
 }
 
 unsafe extern "C" fn tap_callback(
@@ -258,28 +303,32 @@ unsafe extern "C" fn tap_callback(
     // SAFETY: event 由系统传入，回调期间有效。
     let injected =
         unsafe { CGEventGetIntegerValueField(event, FIELD_USER_DATA) } == INJECTED_MARK as i64;
-    if injected {
-        // SAFETY: 同上。重放的事件已经让光标跳到了旧位置，先拉回来再丢掉，否则会一直抽搐。
-        let stale = stale_injected(unsafe { clock_gettime_nsec_np(CLOCK_UPTIME_RAW) }, unsafe {
-            CGEventGetTimestamp(event)
-        });
-        if stale {
-            if state.has_cursor && is_mouse_event(kind) {
-                unsafe { CGWarpMouseCursorPosition(state.last_cursor) };
+    match state.replay.inspect(
+        kind,
+        injected,
+        || {
+            // SAFETY: clock_gettime_nsec_np 无内存安全要求；event 在回调期间有效。
+            unsafe {
+                (
+                    clock_gettime_nsec_np(CLOCK_UPTIME_RAW),
+                    CGEventGetTimestamp(event),
+                )
+            }
+        },
+        || {
+            // SAFETY: event 在回调期间有效。
+            unsafe { CGEventGetLocation(event) }
+        },
+    ) {
+        TapAction::Drop { warp_to } => {
+            if let Some(at) = warp_to {
+                // SAFETY: 重放的鼠标事件已经让光标跳到了旧位置，先拉回再丢弃，避免抽搐。
+                unsafe { restore_replayed_cursor(at) };
             }
             return std::ptr::null_mut();
         }
-    }
-    if matches!(
-        kind,
-        MOUSE_MOVED | LEFT_DRAGGED | RIGHT_DRAGGED | OTHER_DRAGGED
-    ) {
-        // 记下光标最近一次正常移动到的位置，重放时拉回这里。
-        state.last_cursor = unsafe { CGEventGetLocation(event) };
-        state.has_cursor = true;
-    }
-    if injected {
-        return event;
+        TapAction::PassInjected => return event,
+        TapAction::ProcessLocal => {}
     }
     // 回调里 panic 会直接终止进程：兜住，出错时放行并恢复光标。
     let verdict = catch_unwind(AssertUnwindSafe(|| {
@@ -504,8 +553,7 @@ fn run_tap(
         handler,
         tap: std::ptr::null_mut(),
         scroll: (0.0, 0.0),
-        last_cursor: CGPoint::default(),
-        has_cursor: false,
+        replay: ReplayGuard::default(),
     }));
     // SAFETY: state 在 CFRunLoopRun 返回、tap 失效之后才释放；所有 CF 对象按 Create 规则释放。
     unsafe {
@@ -564,6 +612,26 @@ unsafe fn warp_cursor(x: f64, y: f64) {
         CGAssociateMouseAndMouseCursorPosition(1);
     }
     WARPED.store(true, Ordering::Relaxed);
+}
+
+/// 把被重放事件拽走的光标拉回原位。
+///
+/// 未锁定光标时要紧接着重新关联鼠标，否则高频重放会不断重置系统默认的 0.25 秒本机输入冻结；
+/// 正在控制远端（光标已隐藏并锁定）时不能重新关联，否则会破坏光标锁定。
+/// 两种情况都标记 `WARPED`，避免下一次本机移动把拉回的位移算进相对位移里。
+///
+/// # Safety
+/// 只调用 CoreGraphics 的光标接口，没有内存安全上的要求。
+unsafe fn restore_replayed_cursor(at: CGPoint) {
+    let captured = CURSOR_HIDDEN.lock().unwrap_or_else(|e| e.into_inner());
+    if *captured {
+        // SAFETY: 控制远端时保持鼠标与光标解绑，只把光标拉回原位。
+        unsafe { CGWarpMouseCursorPosition(at) };
+        WARPED.store(true, Ordering::Relaxed);
+    } else {
+        // SAFETY: 未锁定光标时按常规 warp 处理，取消 0.25 秒输入冻结。
+        unsafe { warp_cursor(at.x, at.y) };
+    }
 }
 
 pub fn set_cursor_captured(captured: bool, restore_at: Option<(f64, f64)>) {
@@ -1137,15 +1205,301 @@ const REMOTE_CLIPBOARD_TYPE: &str = "com.apple.is-remote-clipboard";
 
 #[cfg(test)]
 mod tests {
-    use super::{STALE_INJECTED_NS, stale_injected};
+    use super::*;
+    use crate::ClipboardAccess;
 
     #[test]
     fn only_old_injected_events_are_treated_as_replays() {
         assert!(!stale_injected(0, 0));
+        assert!(!stale_injected(10_000_000_000, 0));
         assert!(!stale_injected(10_000_000, 9_000_000));
-        assert!(!stale_injected(STALE_INJECTED_NS, 1));
+        // 时间戳略晚于当前时刻（时钟微抖动）不会下溢，也不会误判。
+        assert!(!stale_injected(9_000_000, 10_000_000));
+        // 恰好 2 秒不判为旧事件，超过 2 秒才判为重放。
+        assert!(!stale_injected(STALE_INJECTED_NS + 1, 1));
         assert!(stale_injected(STALE_INJECTED_NS + 2, 1));
         assert!(stale_injected(10_000_000_000, 1));
+    }
+
+    #[test]
+    fn stale_click_before_first_move_drops_without_warping() {
+        let mut guard = ReplayGuard::default();
+        let now = 20_000_000_000;
+        let old_ts = now - STALE_INJECTED_NS - 1_000_000_000;
+
+        // 首次移动之前收到重放的旧点击/旧移动：直接丢弃，不拉回光标（不能拉到 (0, 0)），
+        // 也不会把旧坐标记成有效光标位置。
+        for kind in [LEFT_DOWN, LEFT_UP, RIGHT_DOWN, OTHER_DOWN, MOUSE_MOVED] {
+            let action = guard.inspect(
+                kind,
+                true,
+                || (now, old_ts),
+                || CGPoint {
+                    x: 1000.0,
+                    y: 700.0,
+                },
+            );
+            assert_eq!(action, TapAction::Drop { warp_to: None }, "kind={kind}");
+            assert_eq!(guard.last_cursor, None);
+        }
+
+        // 收到第一次正常移动之后，再收到旧点击才拉回该移动位置。
+        let cursor = CGPoint { x: 320.0, y: 240.0 };
+        assert_eq!(
+            guard.inspect(MOUSE_MOVED, true, || (now, now - 1_000_000), || cursor),
+            TapAction::PassInjected
+        );
+        assert_eq!(guard.last_cursor, Some(cursor));
+
+        assert_eq!(
+            guard.inspect(
+                LEFT_DOWN,
+                true,
+                || (now, old_ts),
+                || CGPoint {
+                    x: 1000.0,
+                    y: 700.0,
+                }
+            ),
+            TapAction::Drop {
+                warp_to: Some(cursor),
+            }
+        );
+
+        // 重放的旧键盘事件丢弃但不拉回光标。
+        assert_eq!(
+            guard.inspect(KEY_DOWN, true, || (now, old_ts), CGPoint::default),
+            TapAction::Drop { warp_to: None }
+        );
+    }
+
+    #[test]
+    fn rapid_clicks_within_two_seconds_pass_through() {
+        let mut guard = ReplayGuard::default();
+        let pos = CGPoint { x: 400.0, y: 300.0 };
+        let base = 10_000_000_000;
+
+        assert_eq!(
+            guard.inspect(MOUSE_MOVED, true, || (base, base - 1_000_000), || pos),
+            TapAction::PassInjected
+        );
+
+        // 两秒内快速双击 / 三击 / 连点：每次注入事件时间戳都是新鲜的，均放行不丢弃。
+        let offsets_ms = [50u64, 100, 200, 250, 400, 450, 1200, 1250, 1950, 1990];
+        for (idx, ms) in offsets_ms.into_iter().enumerate() {
+            let now = base + ms * 1_000_000;
+            let ts = now - 2_000_000; // 刚注入 2ms 到达 tap
+            let kind = if idx % 2 == 0 { LEFT_DOWN } else { LEFT_UP };
+            assert_eq!(
+                guard.inspect(kind, true, || (now, ts), || pos),
+                TapAction::PassInjected
+            );
+        }
+
+        // 即使单次注入延迟恰好到 2 秒边界（含）也不丢弃。
+        let boundary_now = base + 3_000_000_000;
+        assert_eq!(
+            guard.inspect(
+                LEFT_DOWN,
+                true,
+                || (boundary_now, boundary_now - STALE_INJECTED_NS),
+                || pos
+            ),
+            TapAction::PassInjected
+        );
+
+        // 本机点击不走注入重放判定，始终交给本机捕获流程。
+        assert_eq!(
+            guard.inspect(LEFT_DOWN, false, || unreachable!(), || pos),
+            TapAction::ProcessLocal
+        );
+        assert_eq!(guard.last_cursor, Some(pos));
+    }
+
+    #[test]
+    fn remote_drag_passes_through_and_tracks_cursor_across_long_duration() {
+        let mut guard = ReplayGuard::default();
+        let start = CGPoint { x: 100.0, y: 100.0 };
+        let t0 = 50_000_000_000;
+
+        // 移动到起点并按下左键。
+        assert_eq!(
+            guard.inspect(MOUSE_MOVED, true, || (t0, t0 - 1_000_000), || start),
+            TapAction::PassInjected
+        );
+        assert_eq!(
+            guard.inspect(
+                LEFT_DOWN,
+                true,
+                || (t0 + 20_000_000, t0 + 19_000_000),
+                || start
+            ),
+            TapAction::PassInjected
+        );
+
+        // 拖拽持续 5 秒（远超 2 秒阈值）：每次 DRAGGED 都有新鲜时间戳，全部放行且更新光标位置。
+        let steps = [
+            (500u64, CGPoint { x: 200.0, y: 150.0 }),
+            (1500, CGPoint { x: 350.0, y: 250.0 }),
+            (3000, CGPoint { x: 500.0, y: 350.0 }),
+            (4500, CGPoint { x: 620.0, y: 410.0 }),
+        ];
+        for (ms, p) in steps {
+            let now = t0 + ms * 1_000_000;
+            assert_eq!(
+                guard.inspect(LEFT_DRAGGED, true, || (now, now - 1_000_000), || p),
+                TapAction::PassInjected
+            );
+            assert_eq!(guard.last_cursor, Some(p));
+        }
+
+        // 拖拽途中若混入一条 20 秒前的重放 LEFT_UP：拉回到最新拖拽位置并丢弃，不打断拖拽。
+        let mid_now = t0 + 4_600_000_000;
+        let stale_ts = mid_now - 20_000_000_000;
+        let latest_drag_pos = CGPoint { x: 620.0, y: 410.0 };
+        assert_eq!(
+            guard.inspect(
+                LEFT_UP,
+                true,
+                || (mid_now, stale_ts),
+                || CGPoint {
+                    x: 1000.0,
+                    y: 700.0,
+                }
+            ),
+            TapAction::Drop {
+                warp_to: Some(latest_drag_pos),
+            }
+        );
+
+        // 正常抬起左键完成拖拽。
+        let end_now = t0 + 5_000_000_000;
+        assert_eq!(
+            guard.inspect(
+                LEFT_UP,
+                true,
+                || (end_now, end_now - 1_000_000),
+                || latest_drag_pos
+            ),
+            TapAction::PassInjected
+        );
+
+        // 右键和其他按键拖拽同样跟踪最新光标位置。
+        let p_right = CGPoint { x: 700.0, y: 420.0 };
+        assert_eq!(
+            guard.inspect(
+                RIGHT_DRAGGED,
+                true,
+                || (end_now + 10_000_000, end_now + 9_000_000),
+                || p_right
+            ),
+            TapAction::PassInjected
+        );
+        assert_eq!(guard.last_cursor, Some(p_right));
+
+        let p_other = CGPoint { x: 720.0, y: 430.0 };
+        assert_eq!(
+            guard.inspect(
+                OTHER_DRAGGED,
+                true,
+                || (end_now + 20_000_000, end_now + 19_000_000),
+                || p_other
+            ),
+            TapAction::PassInjected
+        );
+        assert_eq!(guard.last_cursor, Some(p_other));
+    }
+
+    #[test]
+    fn tap_callback_handles_real_cgevents_for_replay_clicks_and_drag() {
+        #[link(name = "CoreGraphics", kind = "framework")]
+        unsafe extern "C" {
+            fn CGEventSetTimestamp(event: CGEventRef, timestamp: u64);
+        }
+
+        let mut state = TapState {
+            handler: Box::new(|_| Verdict::Pass),
+            tap: std::ptr::null_mut(),
+            scroll: (0.0, 0.0),
+            replay: ReplayGuard::default(),
+        };
+        let user = (&mut state as *mut TapState).cast::<c_void>();
+
+        let run_mouse = |kind: u32, at: CGPoint, ts: u64, user: *mut c_void| -> bool {
+            // SAFETY: 只创建并释放临时 CGEvent，不向系统发送事件。
+            unsafe {
+                let ev = CGEventCreateMouseEvent(std::ptr::null_mut(), kind, at, 0);
+                assert!(!ev.is_null());
+                CGEventSetIntegerValueField(ev, FIELD_USER_DATA, INJECTED_MARK as i64);
+                CGEventSetTimestamp(ev, ts);
+                let out = tap_callback(std::ptr::null(), kind, ev, user);
+                let passed = out == ev;
+                if !passed {
+                    assert!(out.is_null());
+                }
+                CFRelease(ev);
+                passed
+            }
+        };
+
+        // SAFETY: 读取当前系统单调启动时间（纳秒）。
+        let now = unsafe { clock_gettime_nsec_np(CLOCK_UPTIME_RAW) };
+        assert!(now > 0);
+
+        // 场景 a：首次移动之前收到重放旧点击（比当前早 5 秒）——丢弃、不崩溃、不触发光标拉回。
+        let stale_ts = now.saturating_sub(STALE_INJECTED_NS + 3_000_000_000).max(1);
+        if stale_injected(now, stale_ts) {
+            assert!(!run_mouse(
+                LEFT_DOWN,
+                CGPoint {
+                    x: 1000.0,
+                    y: 700.0
+                },
+                stale_ts,
+                user
+            ));
+            assert_eq!(state.replay.last_cursor, None);
+        }
+
+        // 场景 b：两秒内重复点击（快速双击）——全部放行。
+        let click_pos = CGPoint { x: 250.0, y: 180.0 };
+        for kind in [LEFT_DOWN, LEFT_UP, LEFT_DOWN, LEFT_UP] {
+            // SAFETY: 读取当前时间戳，模拟刚注入的事件。
+            let ts = unsafe { clock_gettime_nsec_np(CLOCK_UPTIME_RAW) };
+            assert!(run_mouse(kind, click_pos, ts, user));
+        }
+
+        // 场景 c：正常远程拖拽（移动 -> 按下 -> 拖拽 -> 抬起）——全程放行且记录拖拽终点。
+        let drag_steps = [
+            (MOUSE_MOVED, CGPoint { x: 120.0, y: 80.0 }),
+            (LEFT_DOWN, CGPoint { x: 120.0, y: 80.0 }),
+            (LEFT_DRAGGED, CGPoint { x: 220.0, y: 160.0 }),
+            (LEFT_DRAGGED, CGPoint { x: 340.0, y: 260.0 }),
+            (LEFT_UP, CGPoint { x: 340.0, y: 260.0 }),
+        ];
+        for (kind, pos) in drag_steps {
+            // SAFETY: 读取当前时间戳，模拟刚注入的事件。
+            let ts = unsafe { clock_gettime_nsec_np(CLOCK_UPTIME_RAW) };
+            assert!(run_mouse(kind, pos, ts, user));
+        }
+        assert_eq!(
+            state.replay.last_cursor,
+            Some(CGPoint { x: 340.0, y: 260.0 })
+        );
+
+        // 已有光标记录时，旧键盘重放事件也应丢弃且不触发光标拉回。
+        if stale_injected(now, stale_ts) {
+            // SAFETY: 只创建并释放临时键盘事件，不发送、不触发 warp。
+            unsafe {
+                let ev = CGEventCreateKeyboardEvent(std::ptr::null_mut(), 0, true);
+                assert!(!ev.is_null());
+                CGEventSetIntegerValueField(ev, FIELD_USER_DATA, INJECTED_MARK as i64);
+                CGEventSetTimestamp(ev, stale_ts);
+                let out = tap_callback(std::ptr::null(), KEY_DOWN, ev, user);
+                assert!(out.is_null());
+                CFRelease(ev);
+            }
+        }
     }
 
     #[test]
@@ -1190,9 +1544,6 @@ mod tests {
         assert_eq!(scroll_amounts(0, 120, &mut rem), (1, 3, 0));
         assert_eq!(rem, (0, 0));
     }
-
-    use super::*;
-    use crate::ClipboardAccess;
 
     #[test]
     fn volume_keys_are_injected_as_system_defined_events() {
